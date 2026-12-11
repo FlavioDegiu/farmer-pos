@@ -62,3 +62,45 @@ Features listed above represent the planned scope and are not yet fully implemen
 ## Disclaimer
 
 FarmerPOS generates non-fiscal restaurant bills. It is not a certified fiscal cash register and does not replace legally required fiscal documents.
+
+## Engineering highlights
+
+### Exact monetary arithmetic
+
+All monetary amounts are represented as integer cents through an immutable Money value object. Floating-point arithmetic is deliberately avoided to ensure accurate bill calculations.
+
+### Immutable domain model
+
+Order operations produce new states rather than mutating existing instances. Defensive collection copies protect order data from external modifications.
+
+### Historical price preservation
+
+Each order item stores a snapshot of the product name and unit price, ensuring that subsequent catalog changes do not affect existing bills.
+
+### Hardware-independent testing
+
+The billing engine and ESC/POS encoder are independent of Android framework APIs, enabling fast JVM-based automated tests without requiring an emulator or physical printer.
+
+### Direct hardware communication
+
+The printing infrastructure implements ESC/POS command encoding and TCP socket communication without relying on a manufacturer-specific SDK.
+
+A Python-based printer simulator is provided for development and integration testing.
+
+## Development progress
+
+- [x] Android project initialization
+- [x] TCP printer simulator
+- [x] ESC/POS encoder
+- [x] TCP printer transport
+- [x] Printer diagnostics screen
+- [x] Exact monetary arithmetic
+- [x] Menu catalog domain model
+- [x] Immutable order management
+- [x] Billing engine
+- [ ] SQLite persistence
+- [ ] Production user interface
+- [ ] Physical printer validation
+- [ ] Database backup and recovery
+- [ ] Continuous integration
+- [ ] Production deployment
