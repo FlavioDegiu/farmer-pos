@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">FarmerPOS</string>
+    <string name="welcome_message">
+        Sistema di gestione preconti
+    </string>
+</resources>
