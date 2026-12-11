@@ -1,4 +1,3 @@
-
 package com.farmerpos.app.domain.model
 
 data class Money(

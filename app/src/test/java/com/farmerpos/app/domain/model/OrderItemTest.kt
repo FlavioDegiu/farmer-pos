@@ -1,4 +1,3 @@
-
 package com.farmerpos.app.domain.model
 
 import org.junit.Assert.assertEquals
