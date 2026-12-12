@@ -87,6 +87,54 @@ The printing infrastructure implements ESC/POS command encoding and TCP socket c
 
 A Python-based printer simulator is provided for development and integration testing.
 
+### Transactional local persistence
+
+FarmerPOS uses native SQLite through SQLiteOpenHelper to provide reliable offline data storage while maintaining Android API 21 compatibility.
+
+Repository interfaces separate business logic from the underlying database implementation.
+
+Order updates are executed within atomic transactions, preventing partial database writes. Historical product names and prices remain independent of subsequent catalog changes.
+
+### Database integrity and fault injection testing
+
+The relational schema enforces foreign key constraints and basic data invariants.
+
+Instrumented tests validate catalog persistence, order recovery, historical price preservation and transaction rollback.
+
+A controlled database failure is injected during testing to verify that unsuccessful order updates preserve the previously committed state.
+
+### Non-destructive schema evolution
+
+The database schema is explicitly versioned. Future schema changes will require dedicated migrations rather than destructive database recreation.
+
+## Testing
+
+FarmerPOS separates hardware-independent JVM tests from Android instrumented integration tests.
+
+### JVM unit tests
+
+Run the following command on Windows:
+
+`.\gradlew.bat :app:testDebugUnitTest`
+
+The unit tests cover monetary arithmetic, domain invariants, billing calculations, ESC/POS encoding and TCP communication.
+
+### Android integration tests
+
+Connect an Android device or start an emulator, then run:
+
+`.\gradlew.bat :app:connectedDebugAndroidTest`
+
+The integration tests cover SQLite persistence, referential integrity, order recovery and transaction rollback.
+
+Each database integration test uses an isolated temporary database. Production data is not modified.
+
+### Hardware validation
+
+The target device is a Samsung Galaxy Tab 4 10.1 running Android 5.
+
+Physical printer validation and production performance measurements are tracked separately.
+
 ## Development progress
 
 - [x] Android project initialization
@@ -98,7 +146,7 @@ A Python-based printer simulator is provided for development and integration tes
 - [x] Menu catalog domain model
 - [x] Immutable order management
 - [x] Billing engine
-- [ ] SQLite persistence
+- [x] SQLite persistence
 - [ ] Production user interface
 - [ ] Physical printer validation
 - [ ] Database backup and recovery
