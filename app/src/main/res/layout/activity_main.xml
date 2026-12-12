@@ -23,4 +23,29 @@
         android:textColor="#475569"
         android:textSize="18sp" />
 
+    <EditText
+        android:id="@+id/printerHost"
+        android:layout_width="280dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="32dp"
+        android:hint="@string/printer_ip_hint"
+        android:inputType="textUri"
+        android:singleLine="true" />
+
+    <Button
+        android:id="@+id/printTestButton"
+        android:layout_width="280dp"
+        android:layout_height="56dp"
+        android:layout_marginTop="16dp"
+        android:text="@string/print_test" />
+
+    <TextView
+        android:id="@+id/printerStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="@string/printer_idle"
+        android:textSize="16sp"
+        android:textColor="#475569" />
+
 </LinearLayout>

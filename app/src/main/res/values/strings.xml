@@ -3,4 +3,11 @@
     <string name="welcome_message">
         Sistema di gestione preconti
     </string>
+    <string name="printer_ip_hint">Indirizzo IP stampante</string>
+    <string name="print_test">Stampa di prova</string>
+    <string name="printer_idle">In attesa</string>
+    <string name="printer_sending">Invio in corso...</string>
+    <string name="printer_sent">Dati inviati correttamente</string>
+    <string name="printer_error">Errore: %1$s</string>
+    <string name="printer_invalid_host">Inserisci un indirizzo IP</string>
 </resources>
