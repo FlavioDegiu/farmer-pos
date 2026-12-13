@@ -3,168 +3,105 @@ package com.farmerpos.app.data.repository
 import android.content.ContentValues
 import com.farmerpos.app.data.local.FarmerPosDatabase
 import com.farmerpos.app.data.local.inTransaction
-import com.farmerpos.app.data.local.updateOrInsertById
 import com.farmerpos.app.domain.billing.BillCalculator
 import com.farmerpos.app.domain.model.Money
 import com.farmerpos.app.domain.model.Order
 import com.farmerpos.app.domain.model.OrderItem
-import com.farmerpos.app.domain.repository.OrderRepository
+import com.farmerpos.app.domain.model.OrderRecord
+import com.farmerpos.app.domain.model.OrderStatus
+import com.farmerpos.app.domain.repository.ManagedOrderRepository
 
-class SqliteOrderRepository(
-    private val database: FarmerPosDatabase
-) : OrderRepository {
-
+class SqliteOrderRepository(private val database: FarmerPosDatabase) : ManagedOrderRepository {
     override fun save(order: Order) {
-
-        // Validate monetary arithmetic before persistence.
         BillCalculator.calculateTotal(order)
-
         database.writableDatabase.inTransaction {
-
-            val orderValues = ContentValues().apply {
-
-                put("table_number", order.tableNumber)
+            val existing = rawQuery("SELECT table_number, status FROM orders WHERE id = ?", arrayOf(order.id)).use {
+                if (it.moveToFirst()) it.getInt(0) to it.getString(1) else null
             }
-
-            updateOrInsertById(
-                table = "orders",
-                id = order.id,
-                values = orderValues
-            )
-
-            delete(
-                "order_items",
-                "order_id = ?",
-                arrayOf(order.id)
-            )
-
+            if (existing == null) {
+                insertOrThrow("orders", null, ContentValues().apply {
+                    put("id", order.id); put("table_number", order.tableNumber)
+                    put("status", OrderStatus.OPEN.name); put("created_at", System.currentTimeMillis())
+                })
+            } else {
+                check(existing.first == order.tableNumber) { "Cannot move an existing order" }
+                check(existing.second == OrderStatus.OPEN.name) { "Order is terminal" }
+            }
+            delete("order_items", "order_id = ?", arrayOf(order.id))
             order.items.forEachIndexed { index, item ->
-
-                val values = ContentValues().apply {
-
-                    put("order_id", order.id)
-
-                    put("position", index)
-
-                    put(
-                        "menu_item_id",
-                        item.menuItemId
-                    )
-
-                    put(
-                        "name_snapshot",
-                        item.nameSnapshot
-                    )
-
-                    put(
-                        "unit_price_cents",
-                        item.unitPrice.cents
-                    )
-
-                    put("quantity", item.quantity)
-                }
-
-                insertOrThrow(
-                    "order_items",
-                    null,
-                    values
-                )
+                insertOrThrow("order_items", null, ContentValues().apply {
+                    put("order_id", order.id); put("position", index)
+                    put("menu_item_id", item.menuItemId); put("name_snapshot", item.nameSnapshot)
+                    put("unit_price_cents", item.unitPrice.cents); put("quantity", item.quantity)
+                })
             }
         }
     }
-
     override fun findById(id: String): Order? {
-
-        require(id.isNotBlank()) {
-            "Order ID cannot be blank"
+        require(id.isNotBlank())
+        return load("o.id = ?", arrayOf(id)).singleOrNull()?.order
+    }
+    override fun findAll(): List<Order> = load().map { it.order }
+    override fun findOpen(tableNumber: Int): OrderRecord? {
+        require(tableNumber > 0)
+        return load("o.status = 'OPEN' AND o.table_number = ?", arrayOf(tableNumber.toString())).singleOrNull()
+    }
+    override fun openOrders(): List<OrderRecord> = load("o.status = 'OPEN'")
+    override fun archive(limit: Int, offset: Int): List<OrderRecord> {
+        require(limit in 1..100 && offset >= 0)
+        return load("o.id IN (SELECT id FROM orders WHERE status != 'OPEN' ORDER BY ended_at DESC, id LIMIT ? OFFSET ?)",
+            arrayOf(limit.toString(), offset.toString()), "o.ended_at DESC, o.id, i.position")
+    }
+    override fun finish(id: String, status: OrderStatus) {
+        require(status == OrderStatus.CLOSED || status == OrderStatus.CANCELLED)
+        database.writableDatabase.inTransaction {
+            if (status == OrderStatus.CLOSED) {
+                check(rawQuery("SELECT 1 FROM order_items WHERE order_id = ? LIMIT 1", arrayOf(id)).use { it.moveToFirst() }) { "Cannot close empty order" }
+            }
+            val changed = update("orders", ContentValues().apply {
+                put("status", status.name); put("ended_at", System.currentTimeMillis())
+            }, "id = ? AND status = 'OPEN'", arrayOf(id))
+            check(changed == 1) { "Order is missing or terminal" }
         }
-
-        return loadOrders(id).singleOrNull()
+    }
+    // A separate last-attempt marker for each open order. Never changes bill contents.
+    fun lastPrintSignature(id: String): String? = database.readableDatabase.rawQuery(
+        "SELECT last_print_signature FROM orders WHERE id = ? AND status = 'OPEN'", arrayOf(id)
+    ).use { cursor ->
+        check(cursor.moveToFirst()) { "Order is missing or terminal" }
+        if (cursor.isNull(0)) null else cursor.getString(0)
     }
 
-    override fun findAll(): List<Order> {
-
-        return loadOrders()
+    fun recordPrintSignature(id: String, signature: String) {
+        require(Regex("[0-9a-f]{64}").matches(signature))
+        database.writableDatabase.inTransaction {
+            val updated = update("orders", ContentValues().apply {
+                put("last_print_signature", signature)
+            }, "id = ? AND status = 'OPEN'", arrayOf(id))
+            check(updated == 1) { "Order is missing or terminal" }
+        }
     }
 
-    private fun loadOrders(
-        id: String? = null
-    ): List<Order> {
-
-        val sql = """
-            SELECT
-                o.id,
-                o.table_number,
-                i.position,
-                i.menu_item_id,
-                i.name_snapshot,
-                i.unit_price_cents,
-                i.quantity
-            FROM orders o
-            LEFT JOIN order_items i
-                ON o.id = i.order_id
-        """.trimIndent()
-
-        val selection = if (id != null) {
-            " WHERE o.id = ?"
-        } else {
-            ""
-        }
-
-        val args = id?.let { arrayOf(it) }
-
-        val query = sql +
-                selection +
-                " ORDER BY o.table_number, o.id, i.position"
-
+    private fun load(where: String? = null, args: Array<String>? = null,
+                     sort: String = "o.table_number, o.id, i.position"): List<OrderRecord> {
+        val sql = """SELECT o.id, o.table_number, o.status, o.created_at, o.ended_at,
+            i.position, i.menu_item_id, i.name_snapshot, i.unit_price_cents, i.quantity
+            FROM orders o LEFT JOIN order_items i ON o.id = i.order_id""" +
+            (if (where == null) "" else " WHERE $where") + " ORDER BY $sort"
         return database.writableDatabase.inTransaction {
-
-            val orders =
-                linkedMapOf<String, OrderAccumulator>()
-
-            rawQuery(query, args).use { cursor ->
-
-                while (cursor.moveToNext()) {
-
-                    val orderId = cursor.getString(0)
-
-                    val order = orders.getOrPut(orderId) {
-
-                        OrderAccumulator(
-                            tableNumber = cursor.getInt(1)
-                        )
+            val rows = linkedMapOf<String, Accumulator>()
+            rawQuery(sql, args).use { c ->
+                while (c.moveToNext()) {
+                    val a = rows.getOrPut(c.getString(0)) {
+                        Accumulator(c.getInt(1), OrderStatus.valueOf(c.getString(2)),
+                            if (c.isNull(3)) null else c.getLong(3), if (c.isNull(4)) null else c.getLong(4))
                     }
-
-                    if (!cursor.isNull(2)) {
-
-                        order.items.add(
-                            OrderItem(
-                                menuItemId = cursor.getString(3),
-                                nameSnapshot = cursor.getString(4),
-                                unitPrice = Money(
-                                    cursor.getLong(5)
-                                ),
-                                quantity = cursor.getInt(6)
-                            )
-                        )
-                    }
+                    if (!c.isNull(5)) a.items.add(OrderItem(c.getString(6), c.getString(7), Money(c.getLong(8)), c.getInt(9)))
                 }
             }
-
-            orders.map { (orderId, data) ->
-
-                Order(
-                    id = orderId,
-                    tableNumber = data.tableNumber,
-                    items = data.items
-                )
-            }
+            rows.map { (id, a) -> OrderRecord(Order(id, a.table, a.items), a.status, a.createdAt, a.endedAt) }
         }
     }
-
-    private class OrderAccumulator(
-        val tableNumber: Int,
-        val items: MutableList<OrderItem> =
-            mutableListOf()
-    )
+    private class Accumulator(val table: Int, val status: OrderStatus, val createdAt: Long?, val endedAt: Long?,
+                              val items: MutableList<OrderItem> = mutableListOf())
 }
