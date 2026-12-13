@@ -6,7 +6,9 @@ import com.farmerpos.app.domain.model.MenuItem
 import com.farmerpos.app.domain.model.Money
 import com.farmerpos.app.domain.model.Order
 import com.farmerpos.app.domain.repository.CatalogRepository
-import com.farmerpos.app.domain.repository.OrderRepository
+import com.farmerpos.app.domain.repository.ManagedOrderRepository
+import com.farmerpos.app.domain.model.OrderRecord
+import com.farmerpos.app.domain.model.OrderStatus
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -24,7 +26,8 @@ class BillingSessionTest {
 
     @Test fun loadsEmptyDraftWhenNoOrderExists() {
         val state = session.load()
-        assertEquals(BillingSession.DRAFT_ID, state.order.id)
+        assertEquals(1, state.order.tableNumber)
+        assertFalse(state.persisted)
         assertTrue(state.order.items.isEmpty())
         assertNull(orders.saved)
     }
@@ -75,14 +78,47 @@ class BillingSessionTest {
         assertSame(original, orders.saved)
         assertEquals(1, original.items.single().quantity)
     }
-    private class FakeOrders : OrderRepository {
+    @Test fun keepsTablesIndependent() {
+        val first = session.add(session.load(1).order, item)
+        val second = session.add(session.load(2).order, item)
+        assertNotEquals(first.id, second.id)
+        assertEquals(first.id, session.load(1).order.id)
+        assertEquals(second.id, session.load(2).order.id)
+    }
+    @Test fun closingFreesTableWithNewOrderId() {
+        val first = session.add(session.load(1).order, item)
+        val fresh = session.finish(first, OrderStatus.CLOSED)
+        assertNotEquals(first.id, fresh.order.id)
+        assertFalse(fresh.persisted)
+        assertTrue(fresh.order.items.isEmpty())
+        assertEquals(OrderStatus.CLOSED, orders.archive(30, 0).single().status)
+    }
+    @Test fun cancelledOrderRetainsItems() {
+        val first = session.add(session.load(1).order, item)
+        session.finish(first, OrderStatus.CANCELLED)
+        assertEquals(first.items, orders.archive(30, 0).single().order.items)
+        assertEquals(OrderStatus.CANCELLED, orders.archive(30, 0).single().status)
+    }
+    private class FakeOrders : ManagedOrderRepository {
+        private val records = linkedMapOf<String, OrderRecord>()
         var saved: Order? = null
         var failWrites = false
         override fun save(order: Order) {
             check(!failWrites) { "Injected failure" }
+            check(records[order.id]?.status?.let { it == OrderStatus.OPEN } ?: true)
+            check(openOrders().none { it.order.tableNumber == order.tableNumber && it.order.id != order.id })
             saved = order
+            records[order.id] = OrderRecord(order, OrderStatus.OPEN, 1L, null)
         }
-        override fun findById(id: String): Order? = saved?.takeIf { it.id == id }
-        override fun findAll(): List<Order> = listOfNotNull(saved)
+        override fun findById(id: String): Order? = records[id]?.order
+        override fun findAll(): List<Order> = records.values.map { it.order }
+        override fun findOpen(tableNumber: Int) = openOrders().singleOrNull { it.order.tableNumber == tableNumber }
+        override fun openOrders() = records.values.filter { it.status == OrderStatus.OPEN }
+        override fun archive(limit: Int, offset: Int) = records.values.filter { it.status != OrderStatus.OPEN }.drop(offset).take(limit)
+        override fun finish(id: String, status: OrderStatus) {
+            val current = requireNotNull(records[id])
+            check(current.status == OrderStatus.OPEN && status != OrderStatus.OPEN)
+            records[id] = current.copy(status = status, endedAt = 2L)
+        }
     }
 }
