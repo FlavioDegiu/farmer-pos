@@ -1,0 +1,60 @@
+package com.farmerpos.app.presentation.billing
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import com.farmerpos.app.R
+import com.farmerpos.app.domain.model.OrderItem
+
+internal class OrderAdapter(
+    private val onIncrement: (Int) -> Unit,
+    private val onDecrement: (Int) -> Unit
+) : RecyclerView.Adapter<OrderAdapter.Holder>() {
+    private var items: List<OrderItem> = emptyList()
+    private var interactive = false
+
+    fun submit(items: List<OrderItem>, interactive: Boolean) {
+        this.items = items
+        this.interactive = interactive
+        notifyDataSetChanged()
+    }
+
+    class Holder(view: View) : RecyclerView.ViewHolder(view) {
+        val name: TextView = view.findViewById(R.id.billing_row_name)
+        val subtotal: TextView = view.findViewById(R.id.billing_row_subtotal)
+        val unit: TextView = view.findViewById(R.id.billing_row_unit)
+        val quantity: TextView = view.findViewById(R.id.billing_row_quantity)
+        val plus: Button = view.findViewById(R.id.billing_row_plus)
+        val minus: Button = view.findViewById(R.id.billing_row_minus)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(LayoutInflater.from(parent.context)
+            .inflate(R.layout.billing_order_item, parent, false))
+
+    override fun getItemCount() = items.size
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val item = items[position]
+        val context = holder.itemView.context
+        holder.name.text = item.nameSnapshot
+        holder.subtotal.text = MoneyFormatter.format(item.lineTotal)
+        holder.unit.text = context.getString(R.string.billing_unit_price, MoneyFormatter.format(item.unitPrice))
+        holder.quantity.text = item.quantity.toString()
+        holder.plus.isEnabled = interactive
+        holder.minus.isEnabled = interactive
+        holder.plus.contentDescription = context.getString(R.string.billing_increment, item.nameSnapshot)
+        holder.minus.contentDescription = context.getString(R.string.billing_decrement, item.nameSnapshot)
+        holder.plus.setOnClickListener {
+            val index = holder.bindingAdapterPosition
+            if (interactive && index != RecyclerView.NO_POSITION) onIncrement(index)
+        }
+        holder.minus.setOnClickListener {
+            val index = holder.bindingAdapterPosition
+            if (interactive && index != RecyclerView.NO_POSITION) onDecrement(index)
+        }
+    }
+}
