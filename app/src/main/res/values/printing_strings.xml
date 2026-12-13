@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="printer_config_title">Impostazioni stampa</string>
+    <string name="printer_config_host">Indirizzo IPv4</string>
+    <string name="printer_config_port">Porta TCP</string>
+    <string name="printer_config_columns">Caratteri per riga</string>
+    <string name="printer_config_profile">Profilo caratteri</string>
+    <string name="printer_config_note">Usa ASCII finché non hai verificato PC858 sulla stampante reale.</string>
+    <string name="printer_config_save">Salva</string>
+    <string name="printer_config_bad_port">Porta non valida (1–65535)</string>
+    <string name="printer_config_bad_host">Indirizzo IPv4 non valido</string>
+    <string name="printer_config_loading">Caricamento impostazioni…</string>
+    <string name="printer_config_saving">Salvataggio impostazioni…</string>
+    <string name="printer_config_saved">Impostazioni stampante salvate</string>
+    <string name="printer_print_receipt">Stampa preconto</string>
+    <string name="printer_sending_receipt">Invio preconto…</string>
+    <string name="printer_receipt_sent">Dati inviati. Verifica la stampa.</string>
+    <string name="printer_not_configured">Configura prima indirizzo e porta.</string>
+    <string name="printer_receipt_uncertain">Invio non confermato. Controlla la carta prima di ristampare.</string>
+    <string name="printer_operation_failed">Operazione di stampa non completata. Controlla impostazioni e log.</string>
+    <string name="printer_repeat_pending">Ristampa da confermare</string>
+    <string name="printer_repeat_title">Ristampare il preconto?</string>
+    <string name="printer_repeat_message">Questo conto coincide con l’ultimo tentativo di invio. Controlla la stampante prima di inviarlo nuovamente.</string>
+    <string name="printer_repeat_action">Ristampa</string>
+    <string-array name="printer_profile_labels">
+        <item>ASCII — EUR, senza accenti</item>
+        <item>PC858 — €, accenti (da verificare)</item>
+    </string-array>
+</resources>

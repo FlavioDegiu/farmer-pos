@@ -133,6 +133,42 @@ Fake repository implementations enable JVM-based testing of order modifications,
 
 An optional demonstration catalog allows developers and reviewers to evaluate the application without access to restaurant production data.
 
+### Dynamic ESC/POS receipt generation
+
+FarmerPOS generates itemized thermal receipts directly from immutable order snapshots.
+
+The receipt formatter reuses the existing billing engine, ensuring consistency between displayed totals and printed amounts.
+
+Configurable receipt widths and automatic text wrapping support different thermal printer configurations.
+
+### Configurable character encoding
+
+The printing module supports printable ASCII and an optional PC858 character profile for Italian accented characters and the euro symbol.
+
+Catalog text is sanitized to prevent control characters from being interpreted as ESC/POS commands.
+
+Physical printer compatibility with PC858 requires hardware validation.
+
+### Duplicate print protection
+
+A SHA-256 fingerprint identifies the content of the most recently attempted order.
+
+The fingerprint is persisted before network transmission. Repeated attempts for unchanged order content require explicit operator confirmation.
+
+Automatic retries are intentionally avoided because successful or interrupted TCP communication does not establish whether a physical receipt has been printed.
+
+### Persistent printer configuration
+
+Printer address, TCP port, receipt width and character encoding are stored locally.
+
+All printing and configuration operations are executed outside the Android main thread.
+
+### End-to-end TCP integration testing
+
+Automated tests validate dynamic receipt generation, monetary formatting, character encoding, reprint confirmation and network failure handling.
+
+A local TCP integration test verifies that the complete generated receipt is transmitted without modification.
+
 ## Testing
 
 FarmerPOS separates hardware-independent JVM tests from Android instrumented integration tests.
@@ -173,8 +209,15 @@ Physical printer validation and production performance measurements are tracked 
 - [x] Immutable order management
 - [x] Billing engine
 - [x] SQLite persistence
-- [ ] Production user interface
+- [x] Production user interface
+- [x] Dynamic receipt generation
+- [x] Persistent printer configuration
+- [x] Character encoding profiles
+- [x] Duplicate print protection
+- [x] End-to-end TCP integration testing
 - [ ] Physical printer validation
+- [ ] Multi-table management
+- [ ] Order lifecycle and archival
 - [ ] Database backup and recovery
 - [ ] Continuous integration
 - [ ] Production deployment
