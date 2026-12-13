@@ -16,6 +16,8 @@ import com.farmerpos.app.MainActivity
 import com.farmerpos.app.R
 import com.farmerpos.app.domain.billing.BillCalculator
 import com.farmerpos.app.domain.model.Order
+import com.farmerpos.app.domain.model.OrderStatus
+import com.farmerpos.app.printing.service.PrintAttemptStore
 import com.farmerpos.app.printing.service.PrintOutcome
 import com.farmerpos.app.printing.service.PrintTransmissionException
 import com.farmerpos.app.printing.service.ReceiptPrintService
@@ -24,9 +26,16 @@ import com.farmerpos.app.printing.settings.PrinterPreferences
 class BillingActivity : Activity() {
     private var snapshot: BillingSnapshot? = null
     private var selectedCategory: String? = null
+    private var selectedTable = 1
     private var busy = false
     private var needsReload = true
 
+    private lateinit var tableTitle: TextView
+    private lateinit var tablesButton: Button
+    private lateinit var archiveButton: Button
+    private lateinit var catalogButton: Button
+    private lateinit var closeButton: Button
+    private lateinit var cancelButton: Button
     private lateinit var categoryBar: LinearLayout
     private lateinit var status: TextView
     private lateinit var total: TextView
@@ -44,6 +53,18 @@ class BillingActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_billing)
         selectedCategory = savedInstanceState?.getString("selected_category")
+        selectedTable = savedInstanceState?.getInt("selected_table", 1) ?: 1
+        tableTitle = findViewById(R.id.billing_table_title)
+        tablesButton = findViewById(R.id.billing_tables)
+        archiveButton = findViewById(R.id.billing_archive)
+        catalogButton = findViewById(R.id.billing_catalog)
+        closeButton = findViewById(R.id.billing_close)
+        cancelButton = findViewById(R.id.billing_cancel)
+        tablesButton.setOnClickListener { showTables() }
+        archiveButton.setOnClickListener { showArchive(0) }
+        catalogButton.setOnClickListener { showCatalog() }
+        closeButton.setOnClickListener { confirmFinish(OrderStatus.CLOSED) }
+        cancelButton.setOnClickListener { confirmFinish(OrderStatus.CANCELLED) }
         categoryBar = findViewById(R.id.billing_categories)
         status = findViewById(R.id.billing_status)
         total = findViewById(R.id.billing_total)
@@ -82,7 +103,7 @@ class BillingActivity : Activity() {
         seedButton.setOnClickListener {
             submit(R.string.billing_loading) { services ->
                 services.seedDemo()
-                services.session.load()
+                services.session.load(selectedTable)
             }
         }
         load()
@@ -90,18 +111,20 @@ class BillingActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("selected_category", selectedCategory)
+        outState.putInt("selected_table", selectedTable)
         super.onSaveInstanceState(outState)
     }
 
     private fun load() {
-        submit(R.string.billing_loading) { it.session.load() }
+        val table = selectedTable
+        submit(R.string.billing_loading) { it.session.load(table) }
     }
 
     private fun change(action: (BillingSession, Order) -> Order) {
         if (busy || needsReload) return
         val current = snapshot ?: return
         submit(R.string.billing_saving) { services ->
-            current.copy(order = action(services.session, current.order))
+            current.copy(order = action(services.session, current.order), persisted = true)
         }
     }
 
@@ -141,6 +164,77 @@ class BillingActivity : Activity() {
         }
     }
 
+    private fun showTables() {
+        managementQuery({ it.orders.openOrders() }) { records ->
+            OrderManagementDialogs.tables(this, records, selectedTable) { number ->
+                selectedTable = number
+                load()
+            }
+        }
+    }
+
+    private fun showArchive(offset: Int) {
+        val pageSize = 30
+        managementQuery({ it.orders.archive(pageSize, offset) }) { records ->
+            OrderManagementDialogs.archive(this, records, offset, pageSize) { showArchive(it) }
+        }
+    }
+
+    private fun showCatalog() {
+        val current = snapshot ?: return
+        if (busy || needsReload) return
+        val table = selectedTable
+        CatalogEditor.show(this, current, saveCategory = { category ->
+            submit(R.string.billing_saving) { services ->
+                services.catalog.saveCategory(category)
+                services.session.load(table)
+            }
+        }, saveItem = { item ->
+            submit(R.string.billing_saving) { services ->
+                services.catalog.saveMenuItem(item)
+                services.session.load(table)
+            }
+        })
+    }
+
+    private fun confirmFinish(target: OrderStatus) {
+        if (busy || needsReload) return
+        val current = snapshot ?: return
+        if (!current.persisted || (target == OrderStatus.CLOSED && current.order.items.isEmpty())) return
+        val close = target == OrderStatus.CLOSED
+        AlertDialog.Builder(this)
+            .setTitle(if (close) R.string.billing_close_confirm else R.string.billing_cancel_confirm)
+            .setMessage(if (close) R.string.billing_close_message else R.string.billing_cancel_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                submit(R.string.billing_saving) { it.session.finish(current.order, target) }
+            }.show()
+    }
+
+    private fun <T> managementQuery(operation: (BillingRuntime.Services) -> T, onSuccess: (T) -> Unit) {
+        if (busy || needsReload) return
+        busy = true
+        status.setText(R.string.billing_loading)
+        render()
+        val appContext = applicationContext
+        BillingRuntime.executor.execute {
+            val result = try { Result.success(operation(BillingRuntime.get(appContext))) }
+            catch (error: Exception) {
+                Log.e("FarmerPOS", "Management query failed", error)
+                Result.failure<T>(error)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                busy = false
+                render()
+                result.fold(onSuccess = {
+                    status.setText(R.string.billing_ready)
+                    onSuccess(it)
+                }, onFailure = { status.setText(R.string.billing_management_error) })
+            }
+        }
+    }
+
     private fun showPrinterSettings() {
         printerTask(R.string.printer_config_loading, { it.load() }) { current ->
             status.setText(if (needsReload) R.string.billing_error else R.string.billing_ready)
@@ -159,7 +253,15 @@ class BillingActivity : Activity() {
         printerTask(R.string.printer_sending_receipt, { preferences ->
             val settings = preferences.load()
             if (settings == null) PrintOutcome.NOT_CONFIGURED
-            else ReceiptPrintService(preferences).print(order, settings, allowRepeat)
+            else {
+                val repository = BillingRuntime.get(applicationContext).orders
+                val attempts = object : PrintAttemptStore {
+                    override fun lastSignature(): String? =
+                        repository.lastPrintSignature(order.id) ?: preferences.lastSignature()
+                    override fun record(signature: String) = repository.recordPrintSignature(order.id, signature)
+                }
+                ReceiptPrintService(attempts).print(order, settings, allowRepeat)
+            }
         }) { outcome ->
             when (outcome) {
                 PrintOutcome.SENT -> status.setText(R.string.printer_receipt_sent)
@@ -222,6 +324,12 @@ class BillingActivity : Activity() {
         diagnosticsButton.isEnabled = !busy
         printerSettingsButton.isEnabled = !busy
         printButton.isEnabled = interactive && current?.order?.items?.isNotEmpty() == true
+        tableTitle.text = getString(R.string.billing_table_dynamic, current?.order?.tableNumber ?: selectedTable)
+        tablesButton.isEnabled = interactive
+        archiveButton.isEnabled = interactive
+        catalogButton.isEnabled = interactive
+        closeButton.isEnabled = interactive && current?.persisted == true && current.order.items.isNotEmpty()
+        cancelButton.isEnabled = interactive && current?.persisted == true
         renderCategories(current, interactive)
     }
 

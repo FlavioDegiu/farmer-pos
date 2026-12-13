@@ -169,6 +169,54 @@ Automated tests validate dynamic receipt generation, monetary formatting, charac
 
 A local TCP integration test verifies that the complete generated receipt is transmitted without modification.
 
+### Multi-table order management
+
+FarmerPOS supports multiple independent restaurant orders within a single offline-first Android application.
+
+Each table can have at most one active order, while historical orders remain available for consultation.
+
+Order changes are persisted automatically before the updated state is published to the user interface.
+
+### Explicit order lifecycle
+
+Orders follow a finite-state lifecycle with OPEN, CLOSED and CANCELLED states.
+
+Terminal orders cannot be modified through the repository. Closing or cancelling an order releases its associated table without deleting historical order data.
+
+Receipt printing and order finalization are intentionally independent operations.
+
+### Non-destructive SQLite migration
+
+The database evolves from schema version 1 to version 2 through an explicit, transactional migration.
+
+Existing orders, catalog entries and historical prices are preserved.
+
+A unique partial index enforces the one-active-order-per-table invariant at the database level.
+
+Migration tests validate both successful upgrades and rollback when legacy data violates the new constraint.
+
+### Paginated order archive
+
+Historical orders are loaded in bounded pages to limit memory consumption.
+
+Pagination is applied to order identifiers before loading associated order items, preventing incomplete order reconstruction.
+
+### Local catalog administration
+
+Categories and menu items can be created and updated directly from the tablet.
+
+Exact monetary parsing converts user-entered prices into integer cents without floating-point arithmetic or implicit rounding.
+
+Menu changes do not affect previously recorded order snapshots.
+
+### Per-order reprint protection
+
+The most recent print-attempt fingerprint is persisted independently for each order.
+
+Switching between tables does not reset repeat-attempt detection. Reprinting unchanged order content requires explicit confirmation.
+
+This mechanism reduces accidental duplicate transmissions without claiming exactly-once physical printing.
+
 ## Testing
 
 FarmerPOS separates hardware-independent JVM tests from Android instrumented integration tests.
