@@ -5,6 +5,7 @@ import com.farmerpos.app.data.local.DemoCatalog
 import com.farmerpos.app.data.local.FarmerPosDatabase
 import com.farmerpos.app.data.repository.SqliteCatalogRepository
 import com.farmerpos.app.data.repository.SqliteOrderRepository
+import com.farmerpos.app.reliability.DatabaseMaintenance
 import java.util.concurrent.Executors
 
 // Process-scoped worker: pending writes finish before a recreated screen loads.
@@ -22,6 +23,7 @@ internal object BillingRuntime {
         val catalog = SqliteCatalogRepository(database)
         val orders = SqliteOrderRepository(database)
         val session = BillingSession(catalog, orders)
+        val maintenance = DatabaseMaintenance(context, database)
 
         fun seedDemo() {
             DemoCatalog.seedIfEmpty(database, catalog)

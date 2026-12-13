@@ -10,6 +10,8 @@
             android:text="@string/billing_title" android:textSize="24sp" android:textStyle="bold" android:textColor="@android:color/white" />
         <Button android:id="@+id/billing_printer_settings" android:layout_width="wrap_content" android:layout_height="48dp"
             android:text="@string/printer_config_title" android:textAllCaps="false" android:backgroundTint="@color/billing_soft" />
+        <Button android:id="@+id/billing_maintenance" android:layout_width="wrap_content" android:layout_height="48dp"
+            android:text="@string/maintenance_title" android:textAllCaps="false" android:backgroundTint="@color/billing_soft" />
         <Button android:id="@+id/billing_diagnostics" android:layout_width="wrap_content" android:layout_height="48dp"
             android:text="@string/billing_diagnostics" android:textAllCaps="false" android:backgroundTint="@color/billing_soft" />
     </LinearLayout>

@@ -217,6 +217,44 @@ Switching between tables does not reset repeat-attempt detection. Reprinting unc
 
 This mechanism reduces accidental duplicate transmissions without claiming exactly-once physical printing.
 
+### Versioned logical backups
+
+FarmerPOS implements a custom versioned backup format containing operational catalog data, active orders, historical orders and per-order print signatures.
+
+Backups include SHA-256 integrity verification and defensive input size limits.
+
+A standalone Python utility verifies backup headers and checksums independently of Android.
+
+### Transactional recovery
+
+Backup restoration validates incoming records and creates a safety snapshot before modifying operational data.
+
+All restored records are inserted within an atomic SQLite transaction. Database constraints, referential integrity and monetary invariants are checked before committing the restored state.
+
+### Bounded printer communication
+
+TCP printing uses a connection timeout and a best-effort overall transmission deadline.
+
+A dedicated watchdog closes stalled sockets without introducing automatic retries that could generate duplicate receipts.
+
+### Performance monitoring
+
+FarmerPOS collects process-local operation counts, failures, recent p95 latency and maximum execution times.
+
+The diagnostics infrastructure supports performance evaluation on resource-constrained Android devices without external telemetry services.
+
+### Stress testing and fault recovery
+
+Automated tests cover backup corruption, transactional rollback, socket deadlines and archive pagination.
+
+An isolated Android stress test exercises 300 historical orders containing 1,500 order items, repeated writes and backup recovery.
+
+### Security-conscious deployment
+
+The application is designed for an isolated local network, uses private application storage and avoids logging operational order contents.
+
+Backup files are unencrypted and must be stored securely outside the source repository.
+
 ## Testing
 
 FarmerPOS separates hardware-independent JVM tests from Android instrumented integration tests.

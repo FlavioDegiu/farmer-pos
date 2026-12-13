@@ -4,6 +4,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
+import android.net.Uri
+import android.content.ActivityNotFoundException
+import com.farmerpos.app.reliability.OperationMetrics
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.util.Log
 import android.view.View
 import android.widget.Button
@@ -29,6 +36,8 @@ class BillingActivity : Activity() {
     private var selectedTable = 1
     private var busy = false
     private var needsReload = true
+    private var pendingMaintenance: Pair<Int, Uri>? = null
+    private lateinit var maintenanceButton: Button
 
     private lateinit var tableTitle: TextView
     private lateinit var tablesButton: Button
@@ -54,6 +63,8 @@ class BillingActivity : Activity() {
         setContentView(R.layout.activity_billing)
         selectedCategory = savedInstanceState?.getString("selected_category")
         selectedTable = savedInstanceState?.getInt("selected_table", 1) ?: 1
+        maintenanceButton = findViewById(R.id.billing_maintenance)
+        maintenanceButton.setOnClickListener { showMaintenance() }
         tableTitle = findViewById(R.id.billing_table_title)
         tablesButton = findViewById(R.id.billing_tables)
         archiveButton = findViewById(R.id.billing_archive)
@@ -134,13 +145,16 @@ class BillingActivity : Activity() {
         status.setText(message)
         render()
         val appContext = applicationContext
+        val started = SystemClock.elapsedRealtime()
+        val operationName = resources.getResourceEntryName(message)
         BillingRuntime.executor.execute {
             val result = try {
                 Result.success(operation(BillingRuntime.get(appContext)))
             } catch (error: Exception) {
-                Log.e("FarmerPOS", "Billing operation failed", error)
+                Log.w("FarmerPOS", "operation=$operationName error=${error.javaClass.simpleName}")
                 Result.failure<BillingSnapshot>(error)
             }
+            recordTiming(operationName, started, result.isSuccess)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
@@ -160,6 +174,7 @@ class BillingActivity : Activity() {
                     }
                 )
                 render()
+                drainMaintenance()
             }
         }
     }
@@ -217,12 +232,15 @@ class BillingActivity : Activity() {
         status.setText(R.string.billing_loading)
         render()
         val appContext = applicationContext
+        val started = SystemClock.elapsedRealtime()
+        val operationName = "management_query"
         BillingRuntime.executor.execute {
             val result = try { Result.success(operation(BillingRuntime.get(appContext))) }
             catch (error: Exception) {
-                Log.e("FarmerPOS", "Management query failed", error)
+                Log.w("FarmerPOS", "operation=$operationName error=${error.javaClass.simpleName}")
                 Result.failure<T>(error)
             }
+            recordTiming(operationName, started, result.isSuccess)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
@@ -287,13 +305,16 @@ class BillingActivity : Activity() {
         status.setText(message)
         render()
         val appContext = applicationContext
+        val started = SystemClock.elapsedRealtime()
+        val operationName = resources.getResourceEntryName(message)
         BillingRuntime.executor.execute {
             val result = try {
                 Result.success(operation(PrinterPreferences(appContext)))
             } catch (error: Exception) {
-                Log.e("FarmerPOS", "Printer operation failed", error)
+                Log.w("FarmerPOS", "operation=$operationName error=${error.javaClass.simpleName}")
                 Result.failure<T>(error)
             }
+            recordTiming(operationName, started, result.isSuccess)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
@@ -304,6 +325,121 @@ class BillingActivity : Activity() {
                 })
             }
         }
+    }
+
+
+    private fun recordTiming(name: String, start: Long, ok: Boolean) {
+        val elapsed = SystemClock.elapsedRealtime() - start
+        OperationMetrics.record(name, elapsed, ok)
+        Log.i("FarmerPOS", "operation=$name elapsed_ms=$elapsed ok=$ok")
+    }
+
+    private fun showMaintenance() {
+        if (busy) return
+        val labels = intArrayOf(R.string.maintenance_backup, R.string.maintenance_restore,
+            R.string.maintenance_safety, R.string.maintenance_csv, R.string.maintenance_metrics)
+            .map { getString(it) }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(R.string.maintenance_title).setItems(labels) { _, index ->
+            when (index) {
+                0 -> pickDocument(BACKUP)
+                1 -> pickDocument(RESTORE)
+                2 -> pickDocument(SAFETY)
+                3 -> pickDocument(CSV)
+                4 -> AlertDialog.Builder(this).setTitle(R.string.maintenance_metrics)
+                    .setMessage(getString(R.string.maintenance_metric_note) + "\n\n" + OperationMetrics.report())
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+        }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun pickDocument(request: Int) {
+        val importing = request == RESTORE
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val intent = Intent(if (importing) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (importing) "*/*" else if (request == CSV) "text/csv" else "application/octet-stream"
+            if (!importing) putExtra(Intent.EXTRA_TITLE, when (request) {
+                CSV -> "farmerpos-orders-$stamp.csv"
+                SAFETY -> "farmerpos-pre-restore-$stamp.fpos"
+                else -> "farmerpos-$stamp.fpos"
+            })
+        }
+        try { startActivityForResult(intent, request) }
+        catch (_: ActivityNotFoundException) { status.setText(R.string.maintenance_picker_failed) }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode !in BACKUP..CSV || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        pendingMaintenance = requestCode to uri
+        drainMaintenance()
+    }
+
+    private fun drainMaintenance() {
+        if (busy || isFinishing || isDestroyed) return
+        val (request, uri) = pendingMaintenance ?: return
+        pendingMaintenance = null
+        if (request == RESTORE) {
+            AlertDialog.Builder(this).setTitle(R.string.maintenance_confirm)
+                .setMessage(R.string.maintenance_confirm_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok) { _, _ -> runMaintenance(request, uri) }.show()
+        } else runMaintenance(request, uri)
+    }
+
+    private fun runMaintenance(request: Int, uri: Uri) {
+        if (busy) return
+        busy = true
+        status.setText(R.string.maintenance_working)
+        render()
+        val context = applicationContext
+        val table = selectedTable
+        val start = SystemClock.elapsedRealtime()
+        val operation = when (request) { BACKUP -> "backup"; RESTORE -> "restore"; SAFETY -> "safety_export"; else -> "csv_export" }
+        BillingRuntime.executor.execute {
+            val result = try {
+                val services = BillingRuntime.get(context)
+                val maintenance = services.maintenance
+                val updated = if (request == RESTORE) {
+                    requireNotNull(context.contentResolver.openInputStream(uri)).use { maintenance.restore(it) }
+                    services.session.load(table)
+                } else {
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { stream ->
+                        when (request) {
+                            BACKUP -> maintenance.exportBackup(stream)
+                            SAFETY -> maintenance.exportSafety(stream)
+                            CSV -> maintenance.exportCsv(stream)
+                        }
+                    }
+                    null
+                }
+                Result.success(updated)
+            } catch (error: Exception) {
+                Log.w("FarmerPOS", "operation=$operation error=${error.javaClass.simpleName}")
+                Result.failure<BillingSnapshot?>(error)
+            }
+            recordTiming(operation, start, result.isSuccess)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                busy = false
+                result.fold(onSuccess = { updated ->
+                    if (updated != null) { snapshot = updated; selectedCategory = null; needsReload = false }
+                    status.setText(R.string.maintenance_success)
+                }, onFailure = {
+                    if (request == RESTORE) needsReload = true
+                    status.setText(if (request == RESTORE) R.string.maintenance_restore_failed else R.string.maintenance_failed)
+                })
+                render()
+            }
+        }
+    }
+
+    companion object {
+        private const val BACKUP = 801
+        private const val RESTORE = 802
+        private const val SAFETY = 803
+        private const val CSV = 804
     }
 
     private fun render() {
@@ -321,6 +457,7 @@ class BillingActivity : Activity() {
         seedButton.visibility = if (current != null && current.categories.isEmpty() && current.menuItems.isEmpty()) View.VISIBLE else View.GONE
         seedButton.isEnabled = interactive
         retryButton.visibility = if (needsReload && !busy) View.VISIBLE else View.GONE
+        maintenanceButton.isEnabled = !busy
         diagnosticsButton.isEnabled = !busy
         printerSettingsButton.isEnabled = !busy
         printButton.isEnabled = interactive && current?.order?.items?.isNotEmpty() == true
