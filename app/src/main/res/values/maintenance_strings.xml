@@ -1,0 +1,16 @@
+<resources>
+    <string name="maintenance_title">Manutenzione</string>
+    <string name="maintenance_backup">Esporta backup</string>
+    <string name="maintenance_restore">Ripristina backup</string>
+    <string name="maintenance_safety">Esporta copia di sicurezza</string>
+    <string name="maintenance_csv">Esporta conti CSV</string>
+    <string name="maintenance_metrics">Diagnostica e prestazioni</string>
+    <string name="maintenance_confirm">Sostituire tutti i dati?</string>
+    <string name="maintenance_confirm_message">Il ripristino sostituisce listino, conti aperti, archivio e tentativi di stampa. Prima viene salvata una copia di sicurezza locale. Le impostazioni della stampante non cambiano. Verifica i preconti già stampati prima di ristampare.</string>
+    <string name="maintenance_working">Manutenzione in corso…</string>
+    <string name="maintenance_success">Operazione completata</string>
+    <string name="maintenance_failed">Operazione non riuscita. Controlla il file, lo spazio disponibile e il Logcat. Un file di esportazione incompleto va eliminato.</string>
+    <string name="maintenance_restore_failed">Ripristino o ricaricamento non riuscito. Ricarica i dati prima di continuare. Consulta la diagnostica.</string>
+    <string name="maintenance_picker_failed">Selettore documenti non disponibile.</string>
+    <string name="maintenance_metric_note">Tempi di coda ed elaborazione, escluso il rendering UI. p95 sugli ultimi 256 campioni per tipo di operazione; dati della sessione corrente.</string>
+</resources>
