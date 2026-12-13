@@ -1,6 +1,7 @@
 package com.farmerpos.app.presentation.billing
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -15,6 +16,10 @@ import com.farmerpos.app.MainActivity
 import com.farmerpos.app.R
 import com.farmerpos.app.domain.billing.BillCalculator
 import com.farmerpos.app.domain.model.Order
+import com.farmerpos.app.printing.service.PrintOutcome
+import com.farmerpos.app.printing.service.PrintTransmissionException
+import com.farmerpos.app.printing.service.ReceiptPrintService
+import com.farmerpos.app.printing.settings.PrinterPreferences
 
 class BillingActivity : Activity() {
     private var snapshot: BillingSnapshot? = null
@@ -30,6 +35,8 @@ class BillingActivity : Activity() {
     private lateinit var seedButton: Button
     private lateinit var retryButton: Button
     private lateinit var diagnosticsButton: Button
+    private lateinit var printerSettingsButton: Button
+    private lateinit var printButton: Button
     private lateinit var menuAdapter: MenuAdapter
     private lateinit var orderAdapter: OrderAdapter
 
@@ -45,6 +52,10 @@ class BillingActivity : Activity() {
         seedButton = findViewById(R.id.billing_seed)
         retryButton = findViewById(R.id.billing_retry)
         diagnosticsButton = findViewById(R.id.billing_diagnostics)
+        printerSettingsButton = findViewById(R.id.billing_printer_settings)
+        printButton = findViewById(R.id.billing_print)
+        printerSettingsButton.setOnClickListener { showPrinterSettings() }
+        printButton.setOnClickListener { requestPrint() }
 
         menuAdapter = MenuAdapter { item ->
             change { session, order -> session.add(order, item) }
@@ -130,6 +141,69 @@ class BillingActivity : Activity() {
         }
     }
 
+    private fun showPrinterSettings() {
+        printerTask(R.string.printer_config_loading, { it.load() }) { current ->
+            status.setText(if (needsReload) R.string.billing_error else R.string.billing_ready)
+            PrinterSettingsDialog.show(this, current) { settings ->
+                printerTask(R.string.printer_config_saving, { it.save(settings) }) {
+                    status.setText(R.string.printer_config_saved)
+                }
+            }
+        }
+    }
+
+    private fun requestPrint(allowRepeat: Boolean = false) {
+        if (busy || needsReload) return
+        val order = snapshot?.order ?: return
+        if (order.items.isEmpty()) return
+        printerTask(R.string.printer_sending_receipt, { preferences ->
+            val settings = preferences.load()
+            if (settings == null) PrintOutcome.NOT_CONFIGURED
+            else ReceiptPrintService(preferences).print(order, settings, allowRepeat)
+        }) { outcome ->
+            when (outcome) {
+                PrintOutcome.SENT -> status.setText(R.string.printer_receipt_sent)
+                PrintOutcome.NOT_CONFIGURED -> status.setText(R.string.printer_not_configured)
+                PrintOutcome.CONFIRM_REPEAT -> {
+                    status.setText(R.string.printer_repeat_pending)
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.printer_repeat_title)
+                        .setMessage(R.string.printer_repeat_message)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.printer_repeat_action) { _, _ -> requestPrint(true) }
+                        .show()
+                }
+            }
+        }
+    }
+
+    // Print/configuration errors must not invalidate the already committed bill.
+    private fun <T> printerTask(message: Int, operation: (PrinterPreferences) -> T,
+                                onSuccess: (T) -> Unit) {
+        if (busy) return
+        busy = true
+        status.setText(message)
+        render()
+        val appContext = applicationContext
+        BillingRuntime.executor.execute {
+            val result = try {
+                Result.success(operation(PrinterPreferences(appContext)))
+            } catch (error: Exception) {
+                Log.e("FarmerPOS", "Printer operation failed", error)
+                Result.failure<T>(error)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                busy = false
+                render()
+                result.fold(onSuccess = onSuccess, onFailure = { error ->
+                    status.setText(if (error is PrintTransmissionException)
+                        R.string.printer_receipt_uncertain else R.string.printer_operation_failed)
+                })
+            }
+        }
+    }
+
     private fun render() {
         val current = snapshot
         val interactive = !busy && !needsReload && current != null
@@ -146,6 +220,8 @@ class BillingActivity : Activity() {
         seedButton.isEnabled = interactive
         retryButton.visibility = if (needsReload && !busy) View.VISIBLE else View.GONE
         diagnosticsButton.isEnabled = !busy
+        printerSettingsButton.isEnabled = !busy
+        printButton.isEnabled = interactive && current?.order?.items?.isNotEmpty() == true
         renderCategories(current, interactive)
     }
 
