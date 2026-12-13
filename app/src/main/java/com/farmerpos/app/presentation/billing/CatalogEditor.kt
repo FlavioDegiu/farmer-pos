@@ -17,20 +17,24 @@ import java.util.UUID
 
 internal object CatalogEditor {
     fun show(activity: Activity, snapshot: BillingSnapshot,
-             saveCategory: (Category) -> Unit, saveItem: (MenuItem) -> Unit) {
+             saveCategory: (Category) -> Unit, saveItem: (MenuItem) -> Unit,
+             deleteCategory: (Category) -> Unit, deleteItem: (MenuItem) -> Unit) {
         AlertDialog.Builder(activity).setTitle("Gestione listino")
             .setItems(arrayOf("Categorie", "Pietanze")) { _, i ->
-                if (i == 0) categories(activity, snapshot.categories, saveCategory)
-                else items(activity, snapshot, saveItem)
+                if (i == 0) categories(activity, snapshot, saveCategory, deleteCategory)
+                else items(activity, snapshot, saveItem, deleteItem)
             }.setNegativeButton("Chiudi", null).show()
     }
-    private fun categories(a: Activity, categories: List<Category>, save: (Category) -> Unit) {
+    private fun categories(a: Activity, snapshot: BillingSnapshot, save: (Category) -> Unit, remove: (Category) -> Unit) {
+        val categories = snapshot.categories
         val labels = listOf("+ Nuova categoria") + categories.map { "${it.displayOrder} · ${it.name}" }
         AlertDialog.Builder(a).setTitle("Categorie").setItems(labels.toTypedArray()) { _, i ->
-            editCategory(a, categories.getOrNull(i - 1), save)
+            val category = categories.getOrNull(i - 1)
+            val count = snapshot.menuItems.count { it.categoryId == category?.id }
+            editCategory(a, category, count, save, remove)
         }.setNegativeButton(android.R.string.cancel, null).show()
     }
-    private fun items(a: Activity, snapshot: BillingSnapshot, save: (MenuItem) -> Unit) {
+    private fun items(a: Activity, snapshot: BillingSnapshot, save: (MenuItem) -> Unit, remove: (MenuItem) -> Unit) {
         if (snapshot.categories.isEmpty()) {
             AlertDialog.Builder(a).setMessage("Crea almeno una categoria prima di aggiungere pietanze.")
                 .setPositiveButton(android.R.string.ok, null).show(); return
@@ -39,21 +43,25 @@ internal object CatalogEditor {
             "${it.name} · ${MoneyFormatter.format(it.price)}" + if (it.isAvailable) "" else " (non disponibile)"
         }
         AlertDialog.Builder(a).setTitle("Pietanze").setItems(labels.toTypedArray()) { _, i ->
-            editItem(a, snapshot.categories, snapshot.menuItems.getOrNull(i - 1), save)
+            editItem(a, snapshot.categories, snapshot.menuItems.getOrNull(i - 1), save, remove)
         }.setNegativeButton(android.R.string.cancel, null).show()
     }
-    private fun editCategory(a: Activity, original: Category?, save: (Category) -> Unit) {
+    private fun editCategory(a: Activity, original: Category?, count: Int, save: (Category) -> Unit, remove: (Category) -> Unit) {
         val form = form(a)
         val name = field(form, "Nome", original?.name.orEmpty(), InputType.TYPE_CLASS_TEXT)
         val order = field(form, "Ordine di visualizzazione", (original?.displayOrder ?: 0).toString(), InputType.TYPE_CLASS_NUMBER)
-        editor(a, if (original == null) "Nuova categoria" else "Modifica categoria", form) {
+        val onDelete: (() -> Unit)? = original?.let { category ->
+            { confirmDeletion(a, "Eliminare ${category.name}?",
+                "Saranno eliminate definitivamente la categoria e le sue $count pietanze. I conti esistenti non cambieranno.") { remove(category) } }
+        }
+        editor(a, if (original == null) "Nuova categoria" else "Modifica categoria", form, onDelete) {
             val n = validName(name) ?: return@editor false
             val position = order.text.toString().toIntOrNull()
             if (position == null || position < 0) { order.error = "Numero non negativo richiesto"; return@editor false }
             save(Category(original?.id ?: UUID.randomUUID().toString(), n, position)); true
         }
     }
-    private fun editItem(a: Activity, categories: List<Category>, original: MenuItem?, save: (MenuItem) -> Unit) {
+    private fun editItem(a: Activity, categories: List<Category>, original: MenuItem?, save: (MenuItem) -> Unit, remove: (MenuItem) -> Unit) {
         val form = form(a)
         val name = field(form, "Nome", original?.name.orEmpty(), InputType.TYPE_CLASS_TEXT)
         val price = field(form, "Prezzo (es. 12,50)", original?.price?.cents?.let { "${it / 100},${(it % 100).toString().padStart(2, '0')}" }.orEmpty(), InputType.TYPE_CLASS_TEXT)
@@ -65,7 +73,11 @@ internal object CatalogEditor {
         form.addView(spinner)
         val available = CheckBox(a).apply { text = "Disponibile nel menu"; isChecked = original?.isAvailable ?: true }
         form.addView(available)
-        editor(a, if (original == null) "Nuova pietanza" else "Modifica pietanza", form) {
+        val onDelete: (() -> Unit)? = original?.let { item ->
+            { confirmDeletion(a, "Eliminare ${item.name}?",
+                "La pietanza sarà rimossa definitivamente dal listino. I conti esistenti non cambieranno.") { remove(item) } }
+        }
+        editor(a, if (original == null) "Nuova pietanza" else "Modifica pietanza", form, onDelete) {
             val n = validName(name) ?: return@editor false
             val money = try { CatalogPriceParser.parse(price.text.toString()) }
                 catch (_: IllegalArgumentException) { price.error = "Prezzo da 0 a 999999,99, massimo due decimali"; return@editor false }
@@ -88,10 +100,17 @@ internal object CatalogEditor {
         form.addView(TextView(form.context).apply { text = label })
         return EditText(form.context).apply { inputType = type; setSingleLine(true); setText(value); form.addView(this) }
     }
-    private fun editor(a: Activity, title: String, form: View, commit: () -> Boolean) {
+    private fun confirmDeletion(a: Activity, title: String, message: String, remove: () -> Unit) {
+        AlertDialog.Builder(a).setTitle(title).setMessage(message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("Elimina definitivamente") { _, _ -> remove() }.show()
+    }
+    private fun editor(a: Activity, title: String, form: View, onDelete: (() -> Unit)?, commit: () -> Boolean) {
         val scroll = ScrollView(a).apply { addView(form) }
-        val dialog = AlertDialog.Builder(a).setTitle(title).setView(scroll)
-            .setNegativeButton(android.R.string.cancel, null).setPositiveButton("Salva", null).create()
+        val builder = AlertDialog.Builder(a).setTitle(title).setView(scroll)
+            .setNegativeButton(android.R.string.cancel, null).setPositiveButton("Salva", null)
+        if (onDelete != null) builder.setNeutralButton("Elimina") { _, _ -> onDelete() }
+        val dialog = builder.create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (commit()) dialog.dismiss()
         } }
