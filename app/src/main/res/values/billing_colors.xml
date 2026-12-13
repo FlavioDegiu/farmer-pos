@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="billing_primary">#234337</color>
+    <color name="billing_ink">#203D32</color>
+    <color name="billing_soft">#E0E9E1</color>
+    <color name="billing_background">#F3F5F2</color>
+    <color name="billing_muted">#52665A</color>
+</resources>

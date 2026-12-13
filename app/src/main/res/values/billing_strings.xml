@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="billing_title">FarmerPOS</string>
+    <string name="billing_diagnostics">Diagnostica stampante</string>
+    <string name="billing_table">Conto · Tavolo 1</string>
+    <string name="billing_total_label">TOTALE</string>
+    <string name="billing_print_placeholder">Stampa (fase 6)</string>
+    <string name="billing_loading">Caricamento…</string>
+    <string name="billing_saving">Salvataggio…</string>
+    <string name="billing_ready">Dati aggiornati</string>
+    <string name="billing_error">Operazione non confermata. Ricarica il conto.</string>
+    <string name="billing_retry">Ricarica</string>
+    <string name="billing_seed">Carica listino dimostrativo</string>
+    <string name="billing_all">Tutti</string>
+    <string name="billing_menu_empty">Nessuna pietanza disponibile</string>
+    <string name="billing_order_empty">Il conto è vuoto</string>
+    <string name="billing_unknown_total">—</string>
+    <string name="billing_menu_tile">%1$s\n%2$s</string>
+    <string name="billing_unit_price">%1$s / unità</string>
+    <string name="billing_increment">Aumenta quantità: %1$s</string>
+    <string name="billing_decrement">Diminuisci quantità: %1$s</string>
+    <string name="billing_plus">+</string>
+    <string name="billing_minus">−</string>
+</resources>
