@@ -107,6 +107,32 @@ A controlled database failure is injected during testing to verify that unsucces
 
 The database schema is explicitly versioned. Future schema changes will require dedicated migrations rather than destructive database recreation.
 
+### Tablet-optimized user interface
+
+FarmerPOS provides a landscape-oriented, dual-panel billing interface built with native Android Views and RecyclerView.
+
+The interface prioritizes readability, large touch targets and low resource consumption on legacy Android hardware.
+
+### Asynchronous persistence
+
+Database operations are executed on a dedicated, process-scoped worker thread, preventing blocking I/O operations on the Android main thread.
+
+### Persist-before-render strategy
+
+New order states are published to the user interface only after successful database persistence.
+
+Failed operations preserve the previously confirmed state and require a reload before further modifications.
+
+### Application-level testing
+
+BillingSession coordinates business operations independently of Android-specific APIs.
+
+Fake repository implementations enable JVM-based testing of order modifications, persistence coordination and failure handling.
+
+### Demonstration catalog
+
+An optional demonstration catalog allows developers and reviewers to evaluate the application without access to restaurant production data.
+
 ## Testing
 
 FarmerPOS separates hardware-independent JVM tests from Android instrumented integration tests.
