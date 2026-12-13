@@ -255,6 +255,22 @@ The application is designed for an isolated local network, uses private applicat
 
 Backup files are unencrypted and must be stored securely outside the source repository.
 
+### Configurable restaurant table layout
+
+FarmerPOS supports persistent, non-sequential table numbering, allowing restaurants to define their own table identifiers and display order.
+
+Open orders remain accessible even when their associated tables are removed from the default configuration.
+
+### Transactional catalog deletion
+
+Menu items and entire categories can be permanently removed from the operational catalog after explicit user confirmation.
+
+Category deletion is performed within an atomic SQLite transaction.
+
+Existing order snapshots preserve historical product names, quantities and prices independently of catalog deletions.
+
+Automated tests cover configuration validation, deletion integrity, transaction rollback and backup compatibility.
+
 ## Testing
 
 FarmerPOS separates hardware-independent JVM tests from Android instrumented integration tests.
