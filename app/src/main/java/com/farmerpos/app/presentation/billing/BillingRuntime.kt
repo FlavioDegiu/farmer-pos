@@ -19,8 +19,9 @@ internal object BillingRuntime {
 
     class Services(context: Context) {
         private val database = FarmerPosDatabase(context)
-        private val catalog = SqliteCatalogRepository(database)
-        val session = BillingSession(catalog, SqliteOrderRepository(database))
+        val catalog = SqliteCatalogRepository(database)
+        val orders = SqliteOrderRepository(database)
+        val session = BillingSession(catalog, orders)
 
         fun seedDemo() {
             DemoCatalog.seedIfEmpty(database, catalog)

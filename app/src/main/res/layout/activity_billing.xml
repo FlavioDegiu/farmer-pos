@@ -14,6 +14,12 @@
             android:text="@string/billing_diagnostics" android:textAllCaps="false" android:backgroundTint="@color/billing_soft" />
     </LinearLayout>
 
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/billing_tables" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="@string/billing_tables_label" />
+        <Button android:id="@+id/billing_archive" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="@string/billing_archive_label" />
+        <Button android:id="@+id/billing_catalog" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="@string/billing_catalog_label" />
+    </LinearLayout>
+
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="horizontal" android:padding="8dp" android:baselineAligned="false">
 
@@ -34,7 +40,7 @@
 
         <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2"
             android:background="@android:color/white" android:orientation="vertical" android:padding="10dp">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/billing_table"
+            <TextView android:id="@+id/billing_table_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/billing_table"
                 android:textColor="@color/billing_ink" android:textSize="18sp" android:textStyle="bold" />
             <TextView android:id="@+id/billing_order_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:padding="12dp" android:gravity="center" android:text="@string/billing_order_empty" android:visibility="gone" />
@@ -52,6 +58,10 @@
             <Button android:id="@+id/billing_print" android:layout_width="match_parent" android:layout_height="48dp" android:enabled="false"
                 android:text="@string/printer_print_receipt" android:textColor="@android:color/white"
                 android:backgroundTint="@color/billing_primary" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/billing_close" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:enabled="false" android:text="@string/billing_close_label" android:textAllCaps="false" />
+                <Button android:id="@+id/billing_cancel" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:enabled="false" android:text="@string/billing_cancel_label" android:textAllCaps="false" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

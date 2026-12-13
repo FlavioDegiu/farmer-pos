@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="billing_tables_label">Tavoli</string>
+    <string name="billing_archive_label">Archivio</string>
+    <string name="billing_catalog_label">Listino</string>
+    <string name="billing_table_dynamic">Conto · Tavolo %1$d</string>
+    <string name="billing_close_label">Chiudi conto</string>
+    <string name="billing_cancel_label">Annulla conto</string>
+    <string name="billing_close_confirm">Chiudere il conto?</string>
+    <string name="billing_cancel_confirm">Annullare il conto?</string>
+    <string name="billing_close_message">Il conto verrà archiviato e il tavolo liberato. Non verrà effettuata alcuna stampa o emissione fiscale.</string>
+    <string name="billing_cancel_message">Il conto verrà conservato come annullato e il tavolo liberato. Non sarà più modificabile.</string>
+    <string name="billing_management_error">Impossibile caricare i dati. Riprova.</string>
+</resources>
