@@ -11,22 +11,25 @@ import java.text.DateFormat
 import java.util.Date
 
 internal object OrderManagementDialogs {
-    fun tables(activity: Activity, records: List<OrderRecord>, current: Int, select: (Int) -> Unit) {
+    fun tables(activity: Activity, records: List<OrderRecord>, current: Int, defaults: List<Int>,
+               select: (Int) -> Unit, configure: () -> Unit) {
         val open = records.associateBy { it.order.tableNumber }
-        val numbers = ((1..12).toList() + open.keys + current).distinct().sorted()
+        val numbers = TableConfiguration.visible(defaults, open.keys)
         val labels = numbers.map { number ->
             val record = open[number]
             val state = if (record == null) "Libero" else "Aperto · " + MoneyFormatter.format(BillCalculator.calculateTotal(record.order))
-            "Tavolo $number · $state" + if (number == current) " (selezionato)" else ""
+            "Tavolo $number · $state" + (if (number !in defaults) " (fuori lista)" else "") +
+                (if (number == current) " (selezionato)" else "")
         }
         AlertDialog.Builder(activity).setTitle("Tavoli")
             .setItems(labels.toTypedArray()) { _, index -> select(numbers[index]) }
             .setNeutralButton("Altro numero") { _, _ -> tableNumber(activity, select) }
+            .setPositiveButton("Configura") { _, _ -> configure() }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
     private fun tableNumber(activity: Activity, select: (Int) -> Unit) {
         val input = EditText(activity).apply {
-            hint = "Numero tavolo (1–999)"
+            hint = "Numero tavolo (intero positivo)"
             inputType = InputType.TYPE_CLASS_NUMBER
         }
         val dialog = AlertDialog.Builder(activity).setTitle("Seleziona tavolo").setView(input)
@@ -34,8 +37,40 @@ internal object OrderManagementDialogs {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val number = input.text.toString().toIntOrNull()
-                if (number == null || number !in 1..999) input.error = "Inserisci un numero da 1 a 999"
+                if (number == null || number <= 0) input.error = "Inserisci un intero positivo valido"
                 else { dialog.dismiss(); select(number) }
+            }
+        }
+        dialog.show()
+    }
+    fun configureTables(activity: Activity, defaults: List<Int>, save: (List<Int>) -> Unit) {
+        val form = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val padding = (20 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding, padding, padding)
+        }
+        form.addView(android.widget.TextView(activity).apply {
+            text = "Inserisci i numeri nell'ordine desiderato, separati da virgole, spazi o a capo. I tavoli aperti fuori lista rimangono visibili fino alla conclusione del conto."
+        })
+        val input = EditText(activity).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            maxLines = 6
+            setText(defaults.joinToString(", "))
+        }
+        form.addView(input)
+        val dialog = AlertDialog.Builder(activity).setTitle("Configurazione tavoli")
+            .setView(android.widget.ScrollView(activity).apply { addView(form) })
+            .setNegativeButton(android.R.string.cancel, null).setPositiveButton("Salva", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val numbers = try { TableConfiguration.parse(input.text.toString()) }
+                catch (_: IllegalArgumentException) {
+                    input.error = "Da 1 a 200 numeri interi positivi, senza duplicati"
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                save(numbers)
             }
         }
         dialog.show()

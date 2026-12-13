@@ -4,6 +4,7 @@ import android.content.Context
 import com.farmerpos.app.data.local.DemoCatalog
 import com.farmerpos.app.data.local.FarmerPosDatabase
 import com.farmerpos.app.data.repository.SqliteCatalogRepository
+import com.farmerpos.app.data.repository.CatalogAdministration
 import com.farmerpos.app.data.repository.SqliteOrderRepository
 import com.farmerpos.app.reliability.DatabaseMaintenance
 import java.util.concurrent.Executors
@@ -21,6 +22,8 @@ internal object BillingRuntime {
     class Services(context: Context) {
         private val database = FarmerPosDatabase(context)
         val catalog = SqliteCatalogRepository(database)
+        val catalogAdministration = CatalogAdministration(database)
+        val tables = TablePreferences(context)
         val orders = SqliteOrderRepository(database)
         val session = BillingSession(catalog, orders)
         val maintenance = DatabaseMaintenance(context, database)
