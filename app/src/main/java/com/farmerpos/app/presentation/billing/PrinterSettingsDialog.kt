@@ -14,7 +14,7 @@ import com.farmerpos.app.printing.encoding.ReceiptTextProfile
 import com.farmerpos.app.printing.settings.PrinterSettings
 
 internal object PrinterSettingsDialog {
-    fun show(activity: Activity, current: PrinterSettings?, onSave: (PrinterSettings) -> Unit) {
+    fun show(activity: Activity, current: PrinterSettings?, restaurantName: String = current?.restaurantName ?: "FARMERPOS", onSave: (PrinterSettings) -> Unit) {
         val padding = (20 * activity.resources.displayMetrics.density).toInt()
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -23,6 +23,13 @@ internal object PrinterSettingsDialog {
         fun label(resource: Int) {
             content.addView(TextView(activity).apply { setText(resource) })
         }
+        content.addView(TextView(activity).apply { text = "Nome del ristorante" })
+        val restaurant = EditText(activity).apply {
+            setSingleLine(true)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(120))
+            setText(restaurantName)
+        }
+        content.addView(restaurant)
         label(R.string.printer_config_host)
         val host = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
@@ -67,9 +74,14 @@ internal object PrinterSettingsDialog {
                 port.error = activity.getString(R.string.printer_config_bad_port)
                 return@setOnClickListener
             }
+            val name = restaurant.text.toString().trim()
+            if (name.isBlank() || name.any { it.isISOControl() }) {
+                restaurant.error = "Inserisci un nome valido"
+                return@setOnClickListener
+            }
             val settings = try {
                 PrinterSettings(host.text.toString().trim(), portValue,
-                    widths[width.selectedItemPosition], profiles[profile.selectedItemPosition])
+                    widths[width.selectedItemPosition], profiles[profile.selectedItemPosition], name)
             } catch (_: IllegalArgumentException) {
                 host.error = activity.getString(R.string.printer_config_bad_host)
                 return@setOnClickListener

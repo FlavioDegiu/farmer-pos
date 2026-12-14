@@ -8,7 +8,8 @@ import com.farmerpos.app.printing.encoding.ReceiptTextProfile
 
 class ReceiptFormatter(
     private val columns: Int = 48,
-    private val profile: ReceiptTextProfile = ReceiptTextProfile.ASCII
+    private val profile: ReceiptTextProfile = ReceiptTextProfile.ASCII,
+    private val restaurantName: String = "FARMERPOS"
 ) {
     init { require(columns in listOf(32, 42, 48)) }
 
@@ -42,7 +43,7 @@ class ReceiptFormatter(
         }
         val separator = "-".repeat(columns)
         encoder.alignCenter().bold(true)
-        line("FARMERPOS")
+        wrap(profile.sanitize(restaurantName).ifBlank { "FARMERPOS" })
         encoder.bold(false)
         line("PRECONTO NON FISCALE")
         encoder.alignLeft()
@@ -50,9 +51,14 @@ class ReceiptFormatter(
         line(separator)
         for (item in order.items) {
             wrap(profile.sanitize(item.nameSnapshot).ifBlank { "?" })
+            if (item.note.isNotBlank()) wrap("- " + profile.sanitize(item.note))
             pair("${item.quantity} x ${amount(item.unitPrice)}", amount(item.lineTotal))
         }
         line(separator)
+        if (order.discount.cents > 0) {
+            pair("SUBTOTALE", amount(BillCalculator.calculateSubtotal(order)))
+            pair("SCONTO", "-" + amount(order.discount))
+        }
         encoder.bold(true)
         pair("TOTALE", amount(total))
         encoder.bold(false)

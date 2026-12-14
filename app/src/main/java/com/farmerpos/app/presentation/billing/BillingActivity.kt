@@ -38,6 +38,9 @@ class BillingActivity : Activity() {
     private var needsReload = true
     private var pendingMaintenance: Pair<Int, Uri>? = null
     private lateinit var maintenanceButton: Button
+    private lateinit var freeButton: Button
+    private lateinit var discountButton: Button
+    private lateinit var discountSummary: TextView
 
     private lateinit var tableTitle: TextView
     private lateinit var tablesButton: Button
@@ -63,6 +66,11 @@ class BillingActivity : Activity() {
         setContentView(R.layout.activity_billing)
         selectedCategory = savedInstanceState?.getString("selected_category")
         selectedTable = savedInstanceState?.getInt("selected_table", 0) ?: 0
+        freeButton = findViewById(R.id.billing_free_item)
+        discountButton = findViewById(R.id.billing_discount)
+        discountSummary = findViewById(R.id.billing_discount_summary)
+        freeButton.setOnClickListener { showFreeItem() }
+        discountButton.setOnClickListener { showDiscount() }
         maintenanceButton = findViewById(R.id.billing_maintenance)
         maintenanceButton.setOnClickListener { showMaintenance() }
         tableTitle = findViewById(R.id.billing_table_title)
@@ -94,7 +102,16 @@ class BillingActivity : Activity() {
         }
         orderAdapter = OrderAdapter(
             onIncrement = { index -> change { session, order -> session.increment(order, index) } },
-            onDecrement = { index -> change { session, order -> session.decrement(order, index) } }
+            onDecrement = { index ->
+                val current = snapshot?.order
+                if (current != null) {
+                    val item = current.items.getOrNull(index)
+                    if (item != null && validateCandidate(if (item.quantity == 1) current.withoutItem(index) else current.withQuantity(index, item.quantity - 1))) {
+                        change { session, order -> session.decrement(order, index) }
+                    }
+                }
+            },
+            onEdit = { index -> showEditItem(index) }
         )
         findViewById<RecyclerView>(R.id.billing_menu).apply {
             layoutManager = GridLayoutManager(this@BillingActivity, 3)
@@ -178,6 +195,49 @@ class BillingActivity : Activity() {
                 )
                 render()
                 drainMaintenance()
+            }
+        }
+    }
+
+    private fun validateCandidate(candidate: Order): Boolean = try {
+        BillCalculator.calculateTotal(candidate); true
+    } catch (_: IllegalArgumentException) {
+        AlertDialog.Builder(this).setMessage("Lo sconto supera il nuovo subtotale. Riduci o azzera lo sconto prima di modificare il conto.")
+            .setPositiveButton(android.R.string.ok, null).show(); false
+    } catch (_: ArithmeticException) {
+        AlertDialog.Builder(this).setMessage("Importo troppo elevato.").setPositiveButton(android.R.string.ok, null).show(); false
+    }
+
+    private fun showEditItem(index: Int) {
+        if (busy || needsReload) return
+        val order = snapshot?.order ?: return
+        val item = order.items.getOrNull(index) ?: return
+        OrderCustomizationDialogs.edit(this, item) { price, note, count ->
+            if (!validateCandidate(order.withEditedItem(index, price, note, count))) false
+            else { change { session, current -> session.editItem(current, index, price, note, count) }; true }
+        }
+    }
+    private fun showFreeItem() {
+        if (busy || needsReload) return
+        val order = snapshot?.order ?: return
+        OrderCustomizationDialogs.free(this) { name, price, note ->
+            if (!validateCandidate(order.withFreeItem(name, price, note))) false
+            else { change { session, current -> session.freeItem(current, name, price, note) }; true }
+        }
+    }
+    private fun showDiscount() {
+        if (busy || needsReload) return
+        val order = snapshot?.order ?: return
+        if (order.items.isEmpty()) return
+        OrderCustomizationDialogs.discount(this, order.discount, BillCalculator.calculateSubtotal(order)) { value ->
+            change { session, current -> session.discount(current, value) }; true
+        }
+    }
+    private fun showRestaurantName() {
+        printerTask(R.string.printer_config_loading, { it.restaurantName() }) { current ->
+            status.setText(if (needsReload) R.string.billing_error else R.string.billing_ready)
+            OrderCustomizationDialogs.restaurant(this, current) { name ->
+                printerTask(R.string.printer_config_saving, { it.saveRestaurantName(name) }) { status.setText(R.string.printer_config_saved) }
             }
         }
     }
@@ -284,9 +344,9 @@ class BillingActivity : Activity() {
     }
 
     private fun showPrinterSettings() {
-        printerTask(R.string.printer_config_loading, { it.load() }) { current ->
+        printerTask(R.string.printer_config_loading, { it.load() to it.restaurantName() }) { (current, name) ->
             status.setText(if (needsReload) R.string.billing_error else R.string.billing_ready)
-            PrinterSettingsDialog.show(this, current) { settings ->
+            PrinterSettingsDialog.show(this, current, name) { settings ->
                 printerTask(R.string.printer_config_saving, { it.save(settings) }) {
                     status.setText(R.string.printer_config_saved)
                 }
@@ -368,13 +428,14 @@ class BillingActivity : Activity() {
         if (busy) return
         val labels = intArrayOf(R.string.maintenance_backup, R.string.maintenance_restore,
             R.string.maintenance_safety, R.string.maintenance_csv, R.string.maintenance_metrics)
-            .map { getString(it) }.toTypedArray()
+            .map { getString(it) }.plus("Nome del ristorante").toTypedArray()
         AlertDialog.Builder(this).setTitle(R.string.maintenance_title).setItems(labels) { _, index ->
             when (index) {
                 0 -> pickDocument(BACKUP)
                 1 -> pickDocument(RESTORE)
                 2 -> pickDocument(SAFETY)
                 3 -> pickDocument(CSV)
+                5 -> showRestaurantName()
                 4 -> AlertDialog.Builder(this).setTitle(R.string.maintenance_metrics)
                     .setMessage(getString(R.string.maintenance_metric_note) + "\n\n" + OperationMetrics.report())
                     .setPositiveButton(android.R.string.ok, null).show()
@@ -478,6 +539,10 @@ class BillingActivity : Activity() {
         val visibleItems = current?.menuItems.orEmpty().filter {
             it.isAvailable && (selectedCategory == null || it.categoryId == selectedCategory)
         }
+        freeButton.isEnabled = interactive
+        discountButton.isEnabled = interactive && current?.order?.items?.isNotEmpty() == true
+        discountSummary.visibility = if (current != null && current.order.discount.cents > 0) View.VISIBLE else View.GONE
+        discountSummary.text = current?.let { "Subtotale: ${MoneyFormatter.format(BillCalculator.calculateSubtotal(it.order))}\nSconto: -${MoneyFormatter.format(it.order.discount)}" }.orEmpty()
         menuAdapter.submit(visibleItems, interactive)
         orderAdapter.submit(current?.order?.items.orEmpty(), interactive)
         total.text = current?.let { MoneyFormatter.format(BillCalculator.calculateTotal(it.order)) }

@@ -94,7 +94,13 @@ internal object OrderManagementDialogs {
             append("Apertura: ${date(record.createdAt)}\nConclusione: ${date(record.endedAt)}\n")
             append("ID: ${order.id}\n\n")
             order.items.forEach { item ->
-                append("${item.nameSnapshot}\n${item.quantity} × ${MoneyFormatter.format(item.unitPrice)} = ${MoneyFormatter.format(item.lineTotal)}\n\n")
+                append("${item.nameSnapshot}\n")
+                if (item.note.isNotBlank()) append("- ${item.note}\n")
+                append("${item.quantity} × ${MoneyFormatter.format(item.unitPrice)} = ${MoneyFormatter.format(item.lineTotal)}\n\n")
+            }
+            if (order.discount.cents > 0) {
+                append("Subtotale: ${MoneyFormatter.format(BillCalculator.calculateSubtotal(order))}\n")
+                append("Sconto: -${MoneyFormatter.format(order.discount)}\n")
             }
             append("Totale: ${MoneyFormatter.format(BillCalculator.calculateTotal(order))}")
         }
