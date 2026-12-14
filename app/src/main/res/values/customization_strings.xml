@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="billing_edit_line">Modifica nota / prezzo</string>
+    <string name="billing_free_item_label">Voce libera</string>
+    <string name="billing_discount_label">Sconto</string>
+</resources>

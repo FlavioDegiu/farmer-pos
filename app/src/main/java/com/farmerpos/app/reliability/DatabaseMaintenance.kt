@@ -99,10 +99,14 @@ class DatabaseMaintenance(context: Context, private val database: FarmerPosDatab
             check(it.moveToFirst() && it.getString(0) == "ok" && !it.moveToNext()) { "Database integrity check failed" }
         }
         // Validate full order totals (not merely each line) without retaining all orders in RAM.
-        db.rawQuery("SELECT order_id, position, unit_price_cents, quantity FROM order_items ORDER BY order_id, position", null).use { c ->
-            var id: String? = null; var total = 0L; var position = 0L
+        db.rawQuery("SELECT o.id, i.position, i.unit_price_cents, i.quantity, o.discount_cents FROM orders o LEFT JOIN order_items i ON o.id=i.order_id ORDER BY o.id, i.position", null).use { c ->
+            var id: String? = null; var total = 0L; var position = 0L; var discount = 0L
             while (c.moveToNext()) {
-                if (id != c.getString(0)) { id = c.getString(0); total = 0; position = 0 }
+                if (id != c.getString(0)) {
+                    check(discount in 0L..total) { "Invalid discount" }
+                    id = c.getString(0); total = 0; position = 0; discount = c.getLong(4)
+                }
+                if (c.isNull(1)) continue
                 check(c.getLong(1) == position++) { "Invalid line position" }
                 val price = c.getLong(2); val quantity = c.getLong(3)
                 check(quantity in 1L..Int.MAX_VALUE.toLong() && price >= 0 && price <= Long.MAX_VALUE / quantity)
@@ -110,6 +114,7 @@ class DatabaseMaintenance(context: Context, private val database: FarmerPosDatab
                 check(line <= Long.MAX_VALUE - total) { "Order total overflow" }
                 total += line
             }
+            check(discount in 0L..total) { "Invalid discount" }
         }
         db.rawQuery("SELECT 1 FROM orders o WHERE o.status = 'CLOSED' AND NOT EXISTS (SELECT 1 FROM order_items i WHERE i.order_id=o.id) LIMIT 1", null).use {
             check(!it.moveToFirst()) { "Closed order is empty" }
@@ -121,13 +126,16 @@ class DatabaseMaintenance(context: Context, private val database: FarmerPosDatab
             file.outputStream().buffered().use { stream ->
                 val writer = OutputStreamWriter(BoundedOutput(stream, BackupCodec.MAX_BYTES), Charsets.UTF_8)
                 writer.write("\uFEFF")
-                writer.write(CsvRows.row(listOf("order_id", "table", "status", "created_at_epoch_ms", "ended_at_epoch_ms", "item", "quantity", "unit_price_eur", "line_total_eur")))
+                writer.write(CsvRows.row(listOf("order_id", "table", "status", "created_at_epoch_ms", "ended_at_epoch_ms", "item", "quantity", "unit_price_eur", "line_total_eur", "note", "customized", "order_discount_eur_once")))
                 database.writableDatabase.inTransaction {
                     rawQuery("""SELECT o.id, o.table_number, o.status, o.created_at, o.ended_at,
-                        i.name_snapshot, i.quantity, i.unit_price_cents
+                        i.name_snapshot, i.quantity, i.unit_price_cents, i.note, i.customized, o.discount_cents
                         FROM orders o LEFT JOIN order_items i ON o.id=i.order_id
                         ORDER BY o.id, i.position""", null).use { c ->
+                        var previousId: String? = null
                         while (c.moveToNext()) {
+                            val first = previousId != c.getString(0)
+                            previousId = c.getString(0)
                             val price = if (c.isNull(7)) null else c.getLong(7)
                             val quantity = if (c.isNull(6)) null else c.getLong(6)
                             val total = if (price == null || quantity == null) "" else {
@@ -135,7 +143,10 @@ class DatabaseMaintenance(context: Context, private val database: FarmerPosDatab
                                 CsvRows.amount(price * quantity)
                             }
                             writer.write(CsvRows.row((0..6).map { if (c.isNull(it)) "" else c.getString(it) } +
-                                listOf(price?.let { CsvRows.amount(it) } ?: "", total)))
+                                listOf(price?.let { CsvRows.amount(it) } ?: "", total,
+                                    if (c.isNull(8)) "" else c.getString(8),
+                                    if (c.isNull(9)) "" else c.getString(9),
+                                    if (first) CsvRows.amount(c.getLong(10)) else "")))
                         }
                     }
                 }

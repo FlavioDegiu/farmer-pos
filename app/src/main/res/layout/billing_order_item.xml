@@ -9,6 +9,7 @@
         <TextView android:id="@+id/billing_row_subtotal" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="@color/billing_ink" android:textStyle="bold" android:textSize="16sp" />
     </LinearLayout>
+    <TextView android:id="@+id/billing_row_note" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/billing_muted" android:textStyle="italic" android:textSize="14sp" android:visibility="gone" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/billing_row_unit" android:layout_width="0dp" android:layout_height="wrap_content"
@@ -19,6 +20,15 @@
             android:gravity="center" android:textSize="16sp" android:textColor="@color/billing_ink" />
         <Button android:id="@+id/billing_row_plus" android:layout_width="48dp" android:layout_height="48dp"
             android:minWidth="0dp" android:padding="0dp" android:text="@string/billing_plus" android:textSize="22sp" />
+        <ImageButton
+            android:id="@+id/billing_row_edit"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:background="?android:attr/selectableItemBackground"
+            android:src="@drawable/ic_billing_edit"
+            android:contentDescription="@string/billing_edit_line" />
     </LinearLayout>
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/billing_soft" />
 </LinearLayout>

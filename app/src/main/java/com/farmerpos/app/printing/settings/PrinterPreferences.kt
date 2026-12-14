@@ -14,14 +14,19 @@ class PrinterPreferences(context: Context) : PrintAttemptStore {
         val host = preferences.getString("host", null) ?: return null
         return PrinterSettings(
             host, preferences.getInt("port", 9100), preferences.getInt("columns", 48),
-            ReceiptTextProfile.valueOf(preferences.getString("profile", "ASCII") ?: "ASCII")
+            ReceiptTextProfile.valueOf(preferences.getString("profile", "ASCII") ?: "ASCII"), restaurantName()
         )
     }
 
+    fun restaurantName(): String = preferences.getString("restaurant_name", "FARMERPOS") ?: "FARMERPOS"
+    fun saveRestaurantName(name: String) {
+        require(name.isNotBlank() && name.length <= 120 && name.none { it.isISOControl() })
+        check(preferences.edit().putString("restaurant_name", name).commit())
+    }
     fun save(settings: PrinterSettings) {
         check(preferences.edit().putString("host", settings.host)
             .putInt("port", settings.port).putInt("columns", settings.columns)
-            .putString("profile", settings.profile.name).commit()) { "Printer settings write failed" }
+            .putString("profile", settings.profile.name).putString("restaurant_name", settings.restaurantName).commit()) { "Printer settings write failed" }
     }
 
     override fun lastSignature(): String? = preferences.getString("last_attempt", null)

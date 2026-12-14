@@ -6,7 +6,7 @@ import struct
 from pathlib import Path
 
 MAX_BYTES = 128 * 1024 * 1024
-HEADER = (0x46504F53, 1, 2)
+HEADERS = {(0x46504F53, 1, 2), (0x46504F53, 2, 3)}
 
 
 def verify(path: Path) -> None:
@@ -15,7 +15,8 @@ def verify(path: Path) -> None:
         if not 60 <= size <= MAX_BYTES:
             raise ValueError("Invalid backup size")
         header = stream.read(12)
-        if struct.unpack(">III", header) != HEADER:
+        version = struct.unpack(">III", header)
+        if version not in HEADERS:
             raise ValueError("Unsupported backup format/schema")
         digest = hashlib.sha256(header)
         remaining = size - 12 - 32
@@ -28,7 +29,7 @@ def verify(path: Path) -> None:
         expected = stream.read(32)
         if len(expected) != 32 or stream.read(1) or not hmac.compare_digest(expected, digest.digest()):
             raise ValueError("Backup checksum mismatch")
-    print(f"OK: header v1 / schema v2, SHA-256 verified ({size} bytes)")
+    print(f"OK: header v{version[1]} / schema v{version[2]}, SHA-256 verified ({size} bytes)")
     print("Logical rows, relationships and restore compatibility must be verified by FarmerPOS.")
 
 

@@ -6,7 +6,8 @@ data class PrinterSettings(
     val host: String,
     val port: Int = 9100,
     val columns: Int = 48,
-    val profile: ReceiptTextProfile = ReceiptTextProfile.ASCII
+    val profile: ReceiptTextProfile = ReceiptTextProfile.ASCII,
+    val restaurantName: String = "FARMERPOS"
 ) {
     init {
         // Numeric IPv4 only: no DNS dependency on an isolated network.
@@ -16,6 +17,7 @@ data class PrinterSettings(
                 (it.length == 1 || it[0] != '0') && (it.toIntOrNull() ?: -1) in 0..255
         }) { "Invalid IPv4 address" }
         require(port in 1..65535) { "Invalid TCP port" }
+        require(restaurantName.isNotBlank() && restaurantName.length <= 120 && restaurantName.none { it.isISOControl() }) { "Invalid restaurant name" }
         require(columns in listOf(32, 42, 48)) { "Invalid receipt width" }
     }
 }

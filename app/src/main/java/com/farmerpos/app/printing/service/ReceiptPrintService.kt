@@ -27,7 +27,7 @@ class ReceiptPrintService(
     }
 ) {
     fun print(order: Order, settings: PrinterSettings, allowRepeat: Boolean = false): PrintOutcome {
-        val payload = ReceiptFormatter(settings.columns, settings.profile).format(order)
+        val payload = ReceiptFormatter(settings.columns, settings.profile, settings.restaurantName).format(order)
         val signature = signature(order)
         if (!allowRepeat && attempts.lastSignature() == signature) return PrintOutcome.CONFIRM_REPEAT
         val transport = transportFactory(settings)
@@ -58,6 +58,12 @@ class ReceiptPrintService(
                 writeText(item.nameSnapshot)
                 output.writeLong(item.unitPrice.cents)
                 output.writeInt(item.quantity)
+            }
+            // Preserve legacy signatures for orders without new fields.
+            if (order.discount.cents != 0L || order.items.any { it.note.isNotEmpty() || it.customized }) {
+                output.writeInt(3)
+                output.writeLong(order.discount.cents)
+                order.items.forEach { writeText(it.note); output.writeBoolean(it.customized) }
             }
         }
         return MessageDigest.getInstance("SHA-256").digest(buffer.toByteArray())

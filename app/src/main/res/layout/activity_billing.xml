@@ -32,6 +32,10 @@
                 <LinearLayout android:id="@+id/billing_categories" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/billing_free_item" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="@string/billing_free_item_label" android:textAllCaps="false" />
+                <Button android:id="@+id/billing_discount" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="@string/billing_discount_label" android:textAllCaps="false" />
+            </LinearLayout>
             <Button android:id="@+id/billing_seed" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/billing_seed" android:textAllCaps="false" android:visibility="gone" />
             <TextView android:id="@+id/billing_menu_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -54,6 +58,7 @@
                 android:text="@string/billing_retry" android:visibility="gone" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/billing_total_label"
                 android:textColor="@color/billing_muted" android:textSize="14sp" />
+            <TextView android:id="@+id/billing_discount_summary" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:gravity="end" android:visibility="gone" android:textColor="@color/billing_muted" />
             <TextView android:id="@+id/billing_total" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="end" android:text="@string/billing_unknown_total" android:textSize="32sp"
                 android:textStyle="bold" android:textColor="@color/billing_primary" />

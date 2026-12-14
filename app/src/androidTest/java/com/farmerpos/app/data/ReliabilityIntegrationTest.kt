@@ -121,4 +121,37 @@ class ReliabilityIntegrationTest {
         assertEquals(30, orders.findOpen(1)?.order?.items?.single()?.quantity)
         assertEquals(30, orders.archive(30, 270).size)
     }
+    @Test fun customizedRowsAndDiscountSurviveArchiveAndBackup() {
+        val original = Order("custom", 21).withItem(item, 2)
+            .withEditedItem(0, Money(100), "No zucchero")
+            .withFreeItem("Fuori menu", Money(700), "Senza sale")
+            .withDiscount(Money(150))
+        orders.save(original)
+        assertEquals(original.items, requireNotNull(orders.findById(original.id)).items)
+        assertEquals(Money(800), BillCalculator.calculateTotal(requireNotNull(orders.findById(original.id))))
+        orders.finish(original.id, OrderStatus.CLOSED)
+        val data = backup()
+        catalog.saveMenuItem(item.copy(price = Money(200)))
+        restore(data)
+        val restored = orders.archive(30, 0).single().order
+        assertEquals(original.items, restored.items)
+        assertEquals(original.discount, restored.discount)
+        assertEquals(Money(800), BillCalculator.calculateTotal(restored))
+        val csv = ByteArrayOutputStream().also { maintenance.exportCsv(it) }.toString("UTF-8")
+        assertTrue(csv.contains("No zucchero")); assertTrue(csv.contains("Fuori menu"))
+        assertTrue(csv.contains("order_discount_eur_once"))
+        val rows = csv.lineSequence().filter { it.contains("\"custom\"") }.toList()
+        assertEquals(3, rows.size)
+        assertTrue(rows.first().endsWith(";\"1,50\""))
+        assertTrue(rows.drop(1).all { it.endsWith(";\"\"") })
+    }
+    @Test fun rejectedDiscountLeavesPreviouslySavedOrderIntact() {
+        val original = order("discount", 1).withDiscount(Money(100))
+        orders.save(original)
+        try { orders.save(original.withDiscount(Money(301))); fail("Invalid discount accepted") }
+        catch (_: IllegalArgumentException) { }
+        val restored = requireNotNull(orders.findById(original.id))
+        assertEquals(original.discount, restored.discount)
+        assertEquals(original.items, restored.items)
+    }
 }

@@ -135,7 +135,7 @@ class OrderLifecycleIntegrationTest {
         assertEquals("phase5-draft-table-1", restored.order.id)
         assertEquals(Money(2400), BillCalculator.calculateTotal(restored.order))
         assertNull(restored.createdAt); assertNull(restored.endedAt)
-        assertEquals(2, requireNotNull(helper).writableDatabase.version)
+        assertEquals(3, requireNotNull(helper).writableDatabase.version)
         assertEquals(item, SqliteCatalogRepository(requireNotNull(helper)).getMenuItems().single())
     }
     @Test fun duplicateLegacyTablesAbortMigrationWithoutDataLoss() {
@@ -153,5 +153,25 @@ class OrderLifecycleIntegrationTest {
                 assertFalse(columns.contains("status"))
             }
         } finally { db.close() }
+    }
+    @Test fun migrationFromV2PreservesExistingSignaturesAndAddsDefaults() {
+        createV1()
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL("ALTER TABLE orders ADD COLUMN status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','CLOSED','CANCELLED'))")
+            db.execSQL("ALTER TABLE orders ADD COLUMN created_at INTEGER")
+            db.execSQL("ALTER TABLE orders ADD COLUMN ended_at INTEGER")
+            db.execSQL("ALTER TABLE orders ADD COLUMN last_print_signature TEXT")
+            db.execSQL("CREATE UNIQUE INDEX idx_one_open_order ON orders(table_number) WHERE status = 'OPEN'")
+            db.execSQL("CREATE INDEX idx_order_archive ON orders(status, ended_at)")
+            db.execSQL("UPDATE orders SET last_print_signature = ?", arrayOf<Any>("a".repeat(64)))
+            db.version = 2
+        }
+        val repo = repository(); val record = requireNotNull(repo.findOpen(1))
+        assertEquals(Money.ZERO, record.order.discount)
+        assertEquals("", record.order.items.single().note)
+        assertFalse(record.order.items.single().customized)
+        assertEquals("a".repeat(64), repo.lastPrintSignature(record.order.id))
+        assertEquals(Money(2400), BillCalculator.calculateTotal(record.order))
+        assertEquals(3, requireNotNull(helper).writableDatabase.version)
     }
 }

@@ -7,13 +7,13 @@ import java.security.MessageDigest
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
-// Logical schema v2, format v1. No SQL or executable content in the backup.
+// Logical schema v3, format v2. No SQL or executable content in the backup.
 internal enum class Field { TEXT, INTEGER, NULL_TEXT, NULL_INTEGER }
 internal data class BackupTable(val name: String, val columns: List<String>, val fields: List<Field>)
 internal object BackupCodec {
     private const val MAGIC = 0x46504F53 // FPOS
-    private const val FORMAT = 1
-    private const val SCHEMA = 2
+    private const val FORMAT = 2
+    private const val SCHEMA = 3
     private const val MAX_TEXT = 65536
     const val MAX_BYTES = 128L * 1024 * 1024
     const val MAX_ROWS = 500000
@@ -24,8 +24,8 @@ internal object BackupCodec {
     val tables = listOf(
         BackupTable("categories", listOf("id", "name", "display_order"), listOf(T,T,I)),
         BackupTable("menu_items", listOf("id", "category_id", "name", "price_cents", "is_available"), listOf(T,T,T,I,I)),
-        BackupTable("orders", listOf("id", "table_number", "status", "created_at", "ended_at", "last_print_signature"), listOf(T,I,T,NI,NI,NT)),
-        BackupTable("order_items", listOf("order_id", "position", "menu_item_id", "name_snapshot", "unit_price_cents", "quantity"), listOf(T,I,T,T,I,I))
+        BackupTable("orders", listOf("id", "table_number", "status", "created_at", "ended_at", "last_print_signature", "discount_cents"), listOf(T,I,T,NI,NI,NT,I)),
+        BackupTable("order_items", listOf("order_id", "position", "menu_item_id", "name_snapshot", "unit_price_cents", "quantity", "note", "customized"), listOf(T,I,T,T,I,I,T,I))
     )
 
     // Caller owns streams. Row producers and consumers run synchronously.
@@ -57,14 +57,19 @@ internal object BackupCodec {
         val digest = MessageDigest.getInstance("SHA-256")
         val hashed = DigestInputStream(input, digest)
         val data = DataInputStream(hashed)
-        require(data.readInt() == MAGIC && data.readInt() == FORMAT && data.readInt() == SCHEMA) {
-            "Unsupported backup format or schema"
-        }
+        require(data.readInt() == MAGIC) { "Invalid backup magic" }
+        val format = data.readInt(); val schema = data.readInt()
+        val legacy = format == 1 && schema == 2
+        require(legacy || (format == FORMAT && schema == SCHEMA)) { "Unsupported backup format or schema" }
         for (table in tables) {
             val count = data.readInt()
             require(count in 0..MAX_ROWS) { "Invalid backup row count" }
             repeat(count) {
-                val row = table.fields.map { readField(data, it) }
+                val row = when {
+                    legacy && table.name == "orders" -> table.fields.dropLast(1).map { readField(data, it) } + 0L
+                    legacy && table.name == "order_items" -> table.fields.dropLast(2).map { readField(data, it) } + listOf("", 0L)
+                    else -> table.fields.map { readField(data, it) }
+                }
                 validate(table, row)
                 consume(table, row)
             }
@@ -116,10 +121,14 @@ internal object BackupCodec {
                 require(if (status == "OPEN") ended == null else ended != null && ended >= 0)
                 val signature = row[5] as String?
                 require(signature == null || Regex("[0-9a-f]{64}").matches(signature))
+                require(number(6) >= 0)
             }
             "order_items" -> {
                 text(0); int(1, 0); text(2); text(3); int(5, 1)
                 require(number(4) >= 0 && number(4) <= Long.MAX_VALUE / number(5))
+                val note = row[6] as String
+                require(note.length <= 240 && note.none { it.isISOControl() })
+                require(number(7) in 0L..1L && (note.isEmpty() || number(7) == 1L))
             }
             else -> error("Unknown table")
         }
