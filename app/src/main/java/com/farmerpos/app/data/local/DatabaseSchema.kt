@@ -2,7 +2,7 @@ package com.farmerpos.app.data.local
 
 internal object DatabaseSchema {
     const val DATABASE_NAME = "farmerpos.db"
-    const val DATABASE_VERSION = 2
+    const val DATABASE_VERSION = 3
     // Keep v1 DDL frozen for migration tests and fresh installs.
     const val CREATE_CATEGORIES = """
         CREATE TABLE categories (
@@ -43,5 +43,10 @@ internal object DatabaseSchema {
         "ALTER TABLE orders ADD COLUMN last_print_signature TEXT",
         "CREATE UNIQUE INDEX idx_one_open_order ON orders(table_number) WHERE status = 'OPEN'",
         "CREATE INDEX idx_order_archive ON orders(status, ended_at)"
+    )
+    val MIGRATION_2_3 = listOf(
+        "ALTER TABLE orders ADD COLUMN discount_cents INTEGER NOT NULL DEFAULT 0 CHECK(discount_cents >= 0)",
+        "ALTER TABLE order_items ADD COLUMN note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 240)",
+        "ALTER TABLE order_items ADD COLUMN customized INTEGER NOT NULL DEFAULT 0 CHECK(customized IN (0,1))"
     )
 }

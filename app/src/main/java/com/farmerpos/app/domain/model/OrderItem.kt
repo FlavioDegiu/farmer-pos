@@ -4,43 +4,23 @@ data class OrderItem(
     val menuItemId: String,
     val nameSnapshot: String,
     val unitPrice: Money,
-    val quantity: Int
+    val quantity: Int,
+    val note: String = "",
+    // True for a free item or a manually edited row; never merge with catalog additions.
+    val customized: Boolean = false
 ) {
-
     init {
-        require(menuItemId.isNotBlank()) {
-            "Menu item ID cannot be blank"
-        }
-
-        require(nameSnapshot.isNotBlank()) {
-            "Item name cannot be blank"
-        }
-
-        require(quantity > 0) {
-            "Quantity must be positive"
-        }
+        require(menuItemId.isNotBlank())
+        require(nameSnapshot.isNotBlank())
+        require(quantity > 0)
+        require(note.length <= 240 && note.none { it.isISOControl() })
+        require(note.isEmpty() || customized)
     }
-
-    val lineTotal: Money
-        get() = unitPrice * quantity
-
+    val lineTotal: Money get() = unitPrice * quantity
     companion object {
-
-        fun fromMenuItem(
-            menuItem: MenuItem,
-            quantity: Int = 1
-        ): OrderItem {
-
-            require(menuItem.isAvailable) {
-                "Menu item is unavailable"
-            }
-
-            return OrderItem(
-                menuItemId = menuItem.id,
-                nameSnapshot = menuItem.name,
-                unitPrice = menuItem.price,
-                quantity = quantity
-            )
+        fun fromMenuItem(menuItem: MenuItem, quantity: Int = 1): OrderItem {
+            require(menuItem.isAvailable) { "Menu item is unavailable" }
+            return OrderItem(menuItem.id, menuItem.name, menuItem.price, quantity)
         }
     }
 }

@@ -17,11 +17,15 @@ class FarmerPosDatabase(context: Context, databaseName: String = DatabaseSchema.
             DatabaseSchema.CREATE_MENU_CATEGORY_INDEX, DatabaseSchema.CREATE_ORDER_TABLE_INDEX)
             .forEach { db.execSQL(it) }
         migrate1To2(db)
+        migrate2To3(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion == 1 && newVersion == 2) migrate1To2(db)
-        else throw SQLiteException("Missing database migration: $oldVersion -> $newVersion")
+        if (oldVersion !in 1..2 || newVersion != 3)
+            throw SQLiteException("Missing database migration: $oldVersion -> $newVersion")
+        if (oldVersion == 1) migrate1To2(db)
+        migrate2To3(db)
     }
+    private fun migrate2To3(db: SQLiteDatabase) { DatabaseSchema.MIGRATION_2_3.forEach { db.execSQL(it) } }
     private fun migrate1To2(db: SQLiteDatabase) {
         // SQLiteOpenHelper wraps creation/upgrade in a transaction.
         DatabaseSchema.MIGRATION_1_2.forEach { db.execSQL(it) }

@@ -21,11 +21,13 @@ class SqliteOrderRepository(private val database: FarmerPosDatabase) : ManagedOr
             if (existing == null) {
                 insertOrThrow("orders", null, ContentValues().apply {
                     put("id", order.id); put("table_number", order.tableNumber)
-                    put("status", OrderStatus.OPEN.name); put("created_at", System.currentTimeMillis())
+                    put("status", OrderStatus.OPEN.name); put("created_at", System.currentTimeMillis()); put("discount_cents", order.discount.cents)
                 })
             } else {
                 check(existing.first == order.tableNumber) { "Cannot move an existing order" }
                 check(existing.second == OrderStatus.OPEN.name) { "Order is terminal" }
+                check(update("orders", ContentValues().apply { put("discount_cents", order.discount.cents) },
+                    "id = ? AND status = 'OPEN'", arrayOf(order.id)) == 1)
             }
             delete("order_items", "order_id = ?", arrayOf(order.id))
             order.items.forEachIndexed { index, item ->
@@ -33,6 +35,7 @@ class SqliteOrderRepository(private val database: FarmerPosDatabase) : ManagedOr
                     put("order_id", order.id); put("position", index)
                     put("menu_item_id", item.menuItemId); put("name_snapshot", item.nameSnapshot)
                     put("unit_price_cents", item.unitPrice.cents); put("quantity", item.quantity)
+                    put("note", item.note); put("customized", if (item.customized) 1 else 0)
                 })
             }
         }
@@ -85,7 +88,7 @@ class SqliteOrderRepository(private val database: FarmerPosDatabase) : ManagedOr
     private fun load(where: String? = null, args: Array<String>? = null,
                      sort: String = "o.table_number, o.id, i.position"): List<OrderRecord> {
         val sql = """SELECT o.id, o.table_number, o.status, o.created_at, o.ended_at,
-            i.position, i.menu_item_id, i.name_snapshot, i.unit_price_cents, i.quantity
+            i.position, i.menu_item_id, i.name_snapshot, i.unit_price_cents, i.quantity, i.note, i.customized, o.discount_cents
             FROM orders o LEFT JOIN order_items i ON o.id = i.order_id""" +
             (if (where == null) "" else " WHERE $where") + " ORDER BY $sort"
         return database.writableDatabase.inTransaction {
@@ -94,14 +97,14 @@ class SqliteOrderRepository(private val database: FarmerPosDatabase) : ManagedOr
                 while (c.moveToNext()) {
                     val a = rows.getOrPut(c.getString(0)) {
                         Accumulator(c.getInt(1), OrderStatus.valueOf(c.getString(2)),
-                            if (c.isNull(3)) null else c.getLong(3), if (c.isNull(4)) null else c.getLong(4))
+                            if (c.isNull(3)) null else c.getLong(3), if (c.isNull(4)) null else c.getLong(4), Money(c.getLong(12)))
                     }
-                    if (!c.isNull(5)) a.items.add(OrderItem(c.getString(6), c.getString(7), Money(c.getLong(8)), c.getInt(9)))
+                    if (!c.isNull(5)) a.items.add(OrderItem(c.getString(6), c.getString(7), Money(c.getLong(8)), c.getInt(9), c.getString(10), c.getInt(11) == 1))
                 }
             }
-            rows.map { (id, a) -> OrderRecord(Order(id, a.table, a.items), a.status, a.createdAt, a.endedAt) }
+            rows.map { (id, a) -> OrderRecord(Order(id, a.table, a.items, a.discount), a.status, a.createdAt, a.endedAt) }
         }
     }
-    private class Accumulator(val table: Int, val status: OrderStatus, val createdAt: Long?, val endedAt: Long?,
+    private class Accumulator(val table: Int, val status: OrderStatus, val createdAt: Long?, val endedAt: Long?, val discount: Money,
                               val items: MutableList<OrderItem> = mutableListOf())
 }
