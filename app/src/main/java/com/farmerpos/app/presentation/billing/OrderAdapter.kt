@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.farmerpos.app.R
@@ -29,7 +30,7 @@ internal class OrderAdapter(
         val unit: TextView = view.findViewById(R.id.billing_row_unit)
         val quantity: TextView = view.findViewById(R.id.billing_row_quantity)
         val note: TextView = view.findViewById(R.id.billing_row_note)
-        val edit: Button = view.findViewById(R.id.billing_row_edit)
+        val edit: ImageButton = view.findViewById(R.id.billing_row_edit)
         val plus: Button = view.findViewById(R.id.billing_row_plus)
         val minus: Button = view.findViewById(R.id.billing_row_minus)
     }
@@ -47,6 +48,7 @@ internal class OrderAdapter(
         holder.note.text = if (item.note.isBlank()) "" else "- ${item.note}"
         holder.note.visibility = if (item.note.isBlank()) View.GONE else View.VISIBLE
         holder.edit.isEnabled = interactive
+        holder.edit.alpha = if (interactive) 1f else 0.4f
         holder.edit.setOnClickListener {
             val index = holder.bindingAdapterPosition
             if (interactive && index != RecyclerView.NO_POSITION) onEdit(index)
