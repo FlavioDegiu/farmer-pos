@@ -45,9 +45,9 @@ class ReceiptFormatter(
         encoder.alignCenter().bold(true)
         wrap(profile.sanitize(restaurantName).ifBlank { "FARMERPOS" })
         encoder.bold(false)
-        line("PRECONTO NON FISCALE")
+        line("RIEPILOGO PARZIALE")
         encoder.alignLeft()
-        line("Tavolo: ${order.tableNumber}")
+        //line("Tavolo: ${order.tableNumber}")
         line(separator)
         for (item in order.items) {
             wrap(profile.sanitize(item.nameSnapshot).ifBlank { "?" })

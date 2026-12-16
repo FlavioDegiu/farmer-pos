@@ -63,7 +63,7 @@ class OrderCustomizationTest {
         assertTrue(text.lineSequence().any { it.contains("SUBTOTALE") && it.endsWith("22,00 EUR") })
         assertTrue(text.lineSequence().any { it.contains("SCONTO") && it.endsWith("-2,00 EUR") })
         assertTrue(text.lineSequence().any { it.contains("TOTALE") && it.endsWith("20,00 EUR") })
-        assertTrue(text.contains("PRECONTO NON FISCALE"))
+        assertTrue(text.contains("RIEPILOGO PARZIALE"))
     }
     @Test fun printFingerprintChangesWithNoteOrDiscount() {
         val store = object : PrintAttemptStore {

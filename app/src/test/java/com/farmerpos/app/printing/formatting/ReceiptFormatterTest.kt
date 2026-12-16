@@ -17,8 +17,8 @@ class ReceiptFormatterTest {
 
     @Test fun formatsActualOrderAndTotal() {
         val lines = printableLines(ReceiptFormatter().format(reference()))
-        assertTrue(lines.contains("PRECONTO NON FISCALE"))
-        assertTrue(lines.contains("Tavolo: 1"))
+        assertTrue(lines.contains("RIEPILOGO PARZIALE"))
+        //assertTrue(lines.contains("Tavolo: 1"))
         assertTrue(lines.contains("Carbonara"))
         assertTrue(lines.any { it.startsWith("2 x 12,00 EUR") && it.endsWith("24,00 EUR") })
         assertTrue(lines.any { it.startsWith("TOTALE") && it.endsWith("48,50 EUR") })
